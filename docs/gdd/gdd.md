@@ -1,0 +1,167 @@
+# Game Design Document (GDD) — Survivor Multiplayer
+
+Full design document for the survivor multiplayer project.
+
+## 1. Overview
+
+| Field | Value |
+|-------|-------|
+| Game title | Survivor Multiplayer |
+| Genre | Wave-based Co-op Survivor FPS |
+| Target platform | PC (Steam) |
+| Target audience | Fans of co-op shooters and survivor games |
+| Estimated playtime | Indefinite (wave-based survival) |
+| Team size | Small indie team |
+| Engine | Godot 4.8 |
+
+## 2. Concept
+
+### Elevator pitch
+
+A cooperative wave-survival FPS where up to 4 players fight endless waves of 2D billboarded sprites in a 3D arena via Steam.
+
+### High concept
+
+Up to 4 players cooperate in a closed 3D arena. The world is 3D, but players and enemies are 2D sprites that always face the camera. Between waves, each player chooses 1 of 3 randomized upgrades. Score is based on damage dealt to enemies. Difficulty scales with player count.
+
+### Unique selling points
+
+- Up to 4-player online co-op via Steam (GodotSteam)
+- 3D world with 2D billboarded characters and enemies
+- Wave-based survival with scaling difficulty (+10% enemies and +10% HP per extra player)
+- Randomized upgrade selection between waves (pick 1 of 3)
+- Score based on damage dealt, not kill count
+- Local records with post-match summary and historical leaderboard
+
+## 3. Gameplay
+
+### Core loop
+
+1. Host creates a Steam lobby; up to 3 clients join by lobby ID
+2. Wave 1 begins in a closed 3D arena
+3. Players shoot enemies with firearms; when all enemies die, the wave ends
+4. Between waves, each player picks 1 of 3 randomized upgrades while movement is locked
+5. Once everyone has chosen, a countdown starts the next wave
+6. If all players die simultaneously, the match ends and results are shown
+
+### Player actions
+
+| Action | Input | Description |
+|--------|-------|-------------|
+| Move | WASD / Left stick | Move the player |
+| Aim / Shoot | Mouse / Right stick + trigger | Aim and fire weapon |
+| Reload | R / Controller button | Reload current weapon |
+| Switch weapon | Number keys / D-pad | Switch between unlocked weapons |
+| Scoreboard | TAB | Show match statistics |
+| Pause | P / Start | Pause game |
+
+### Game mechanics
+
+- Weapons: Players start with a pistol. Shotgun and machine gun are unlocked individually per player by killing enemies.
+- Ammo: Infinite ammo, but each weapon requires reloading. Players can move while reloading.
+- Health: Base 100 HP. Health only regenerates through upgrades or the between-wave upgrade menu (not automatic over time).
+- Death: A dead player respawns at the start of the next round with a penalty. If all players die at the same time, the match ends.
+- Upgrades: Between waves, 3 randomized upgrade options appear; each player picks 1. Each upgrade has a cap (maximum times it can be taken).
+- Score: Points are awarded for damage dealt to enemies, not for kill count.
+- Enemy scaling: +10% enemy count and +10% enemy HP for each additional player beyond the first.
+
+### Win / lose conditions
+
+**Win:** Survive as many waves as possible (endless survival; high score chase).
+
+**Lose:** All players die simultaneously in the same wave.
+
+## 4. World & Levels
+
+### World overview
+
+Closed 3D arena with walls and interior obstacles (crates, pillars, etc.).
+
+### Level list
+
+| Level | Name | Objective | Unlock condition |
+|-------|------|-----------|------------------|
+| arena_01 | Closed Arena | Survive waves | Start |
+
+### Progression
+
+- Waves increase in difficulty over time
+- Weapon unlocks via individual kill counts
+- Upgrade choices between waves
+
+## 5. Characters & Entities
+
+### Player
+
+- Health: 100 HP
+- View: First-person (weapon only visible)
+- Controls: Keyboard and gamepad supported
+
+### Enemies
+
+| Enemy | HP | Damage | Behavior |
+|-------|----|--------|----------|
+| Melee | TBD | TBD | Approaches player and deals contact damage |
+| Ranged | TBD | TBD | Shoots at player from distance |
+| Tank | TBD | TBD | Slow movement, high HP, strong melee attacks |
+
+### NPCs
+
+- None planned for v1
+
+## 6. User Interface
+
+### HUD elements
+
+- Score (damage dealt)
+- Health
+- Ammo in magazine
+- Network status
+
+### Menus
+
+- Main menu
+- Lobby
+- In-game upgrade menu
+- Pause menu
+- Scoreboard
+- Post-match summary
+- Local records leaderboard
+
+## 7. Audio
+
+### Music
+
+TBD
+
+### SFX
+
+- gunfire
+- hit
+- ui_click
+- ui_hover
+
+## 8. Technical Requirements
+
+- Godot 4.8
+- Forward Plus renderer
+- GodotSteam GDExtension
+- Steam client running
+- Steam App ID (480 for testing)
+- Save system: JSON (local records)
+- Input: Keyboard and gamepad
+
+## 9. Milestones
+
+| Milestone | Target date | Deliverable |
+|-----------|-------------|-------------|
+| Prototype | | Core loop playable (1 player, 1 wave, shooting) |
+| Vertical slice | | Two players connected via Steam |
+| Beta | | All features implemented (upgrades, weapons, records) |
+| Release | | Game shipped |
+
+## 10. Appendix
+
+- References
+- Inspiration games
+- Asset list

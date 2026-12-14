@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="GameConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/config/game_config.gd" id="1_config"]
+
+[resource]
+script = ExtResource("1_config")
+game_title = "Godot Game Template"
+version = "0.1.0"
+debug_console_enabled = true
+log_level = 2
+autosave_enabled = true
+max_save_slots = 3
+default_save_slot = 1
+main_menu_scene_id = &"main_menu"

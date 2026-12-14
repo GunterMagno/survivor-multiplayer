@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="SceneCatalog" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://core/scenes/scene_catalog.gd" id="1_catalog"]
+[ext_resource type="Script" path="res://core/scenes/scene_route.gd" id="2_route"]
+[ext_resource type="PackedScene" path="res://ui/main_menu/main_menu.tscn" id="3_menu"]
+[ext_resource type="PackedScene" path="res://gameplay/demo_level/demo_level_2d.tscn" id="4_demo_2d"]
+[ext_resource type="PackedScene" path="res://gameplay/demo_level/demo_level_3d.tscn" id="5_demo_3d"]
+
+[sub_resource type="Resource" id="Resource_route_menu"]
+script = ExtResource("2_route")
+id = &"main_menu"
+scene = ExtResource("3_menu")
+use_loading_screen = false
+preload_scene = true
+
+[sub_resource type="Resource" id="Resource_route_demo_2d"]
+script = ExtResource("2_route")
+id = &"demo_2d"
+scene = ExtResource("4_demo_2d")
+use_loading_screen = true
+preload_scene = false
+
+[sub_resource type="Resource" id="Resource_route_demo_3d"]
+script = ExtResource("2_route")
+id = &"demo_3d"
+scene = ExtResource("5_demo_3d")
+use_loading_screen = true
+preload_scene = false
+
+[resource]
+script = ExtResource("1_catalog")
+routes = [SubResource("Resource_route_menu"), SubResource("Resource_route_demo_2d"), SubResource("Resource_route_demo_3d")]

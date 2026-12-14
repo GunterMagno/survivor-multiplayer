@@ -1,0 +1,28 @@
+# Godot 4+ engine cache and imported files
+.godot/
+*.translation
+
+# Export builds
+build/
+export/
+exports/
+
+# Local environment and secrets
+.env
+.env.*
+*.local
+*.token
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+*.swp
+.DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace

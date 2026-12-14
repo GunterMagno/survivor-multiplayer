@@ -1,0 +1,26 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://entities/pickups/coin/coin_3d.gd" id="1_coin"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_coin"]
+radius = 0.35
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_coin"]
+top_radius = 0.35
+bottom_radius = 0.35
+height = 0.1
+
+[sub_resource type="StandardMaterial3D" id="Material_coin"]
+albedo_color = Color(1, 0.78, 0.15, 1)
+
+[node name="Coin3D" type="Area3D"]
+collision_layer = 8
+collision_mask = 2
+script = ExtResource("1_coin")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+mesh = SubResource("CylinderMesh_coin")
+material_override = SubResource("Material_coin")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("SphereShape3D_coin")

@@ -1,0 +1,64 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://gameplay/demo_level/demo_level_3d.gd" id="1_level"]
+[ext_resource type="PackedScene" path="res://entities/player/player_3d.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://entities/pickups/coin/coin_3d.tscn" id="3_coin"]
+[ext_resource type="PackedScene" path="res://entities/enemies/slime/slime_3d.tscn" id="4_slime"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_ground"]
+size = Vector3(20, 0.2, 20)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(20, 0.2, 20)
+
+[sub_resource type="StandardMaterial3D" id="Material_ground"]
+albedo_color = Color(0.16, 0.2, 0.26, 1)
+
+[node name="DemoLevel3D" type="Node3D"]
+script = ExtResource("1_level")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(0, 9, 11)
+current = true
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-50, -30, 0)
+shadow_enabled = true
+
+[node name="Ground" type="StaticBody3D" parent="."]
+position = Vector3(0, -0.1, 0)
+collision_layer = 1
+collision_mask = 2
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("BoxMesh_ground")
+material_override = SubResource("Material_ground")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+shape = SubResource("BoxShape3D_ground")
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+position = Vector3(0, 0.6, 0)
+
+[node name="Coin1" parent="." instance=ExtResource("3_coin")]
+position = Vector3(-4, 0.5, -2)
+coin_id = &"coin_1"
+
+[node name="Coin2" parent="." instance=ExtResource("3_coin")]
+position = Vector3(4, 0.5, -2)
+coin_id = &"coin_2"
+
+[node name="Coin3" parent="." instance=ExtResource("3_coin")]
+position = Vector3(-4, 0.5, 2)
+coin_id = &"coin_3"
+
+[node name="Coin4" parent="." instance=ExtResource("3_coin")]
+position = Vector3(4, 0.5, 2)
+coin_id = &"coin_4"
+
+[node name="Coin5" parent="." instance=ExtResource("3_coin")]
+position = Vector3(0, 0.5, -4)
+coin_id = &"coin_5"
+
+[node name="Slime" parent="." instance=ExtResource("4_slime")]
+position = Vector3(3, 0.5, 3)

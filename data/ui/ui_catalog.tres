@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="UICatalog" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://core/ui/ui_catalog.gd" id="1_catalog"]
+[ext_resource type="Script" path="res://core/ui/ui_screen_def.gd" id="2_screen"]
+[ext_resource type="PackedScene" path="res://ui/settings_menu/settings_menu.tscn" id="3_settings"]
+[ext_resource type="PackedScene" path="res://ui/pause_menu/pause_menu.tscn" id="4_pause"]
+[ext_resource type="PackedScene" path="res://ui/save_menu/save_menu.tscn" id="5_save"]
+[ext_resource type="PackedScene" path="res://ui/hud/hud.tscn" id="6_hud"]
+
+[sub_resource type="Resource" id="Resource_screen_settings"]
+script = ExtResource("2_screen")
+id = &"settings_menu"
+scene = ExtResource("3_settings")
+layer = 20
+modal = true
+
+[sub_resource type="Resource" id="Resource_screen_pause"]
+script = ExtResource("2_screen")
+id = &"pause_menu"
+scene = ExtResource("4_pause")
+layer = 20
+modal = true
+
+[sub_resource type="Resource" id="Resource_screen_save"]
+script = ExtResource("2_screen")
+id = &"save_menu"
+scene = ExtResource("5_save")
+layer = 30
+modal = true
+
+[sub_resource type="Resource" id="Resource_screen_hud"]
+script = ExtResource("2_screen")
+id = &"hud"
+scene = ExtResource("6_hud")
+layer = 10
+modal = false
+
+[resource]
+script = ExtResource("1_catalog")
+screens = [SubResource("Resource_screen_settings"), SubResource("Resource_screen_pause"), SubResource("Resource_screen_save"), SubResource("Resource_screen_hud")]
