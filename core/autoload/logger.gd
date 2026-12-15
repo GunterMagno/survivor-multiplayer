@@ -21,7 +21,8 @@ func _ready() -> void:
 	_ensure_log_dir()
 	_rotate_logs()
 	var stamp := Time.get_datetime_string_from_system().replace(":", "-")
-	_session_path = "%s/session_%s.log" % [LOG_DIR, stamp]
+	# Include the PID so two instances launched in the same second don't share a log file.
+	_session_path = "%s/session_%s_p%d.log" % [LOG_DIR, stamp, OS.get_process_id()]
 	_file = FileAccess.open(_session_path, FileAccess.WRITE)
 	info("Session started | engine=%s | os=%s" % [_engine_version(), OS.get_name()], &"boot")
 

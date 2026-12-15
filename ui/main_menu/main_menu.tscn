@@ -57,6 +57,19 @@ custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Join Game"
 
+[node name="LobbyIdEdit" type="LineEdit" parent="Menu"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+placeholder_text = "Steam lobby ID"
+alignment = 1
+max_length = 24
+
+[node name="StatusLabel" type="Label" parent="Menu"]
+modulate = Color(0.7, 0.78, 0.9, 1)
+layout_mode = 2
+text = ""
+horizontal_alignment = 1
+
 [node name="SettingsButton" type="Button" parent="Menu" unique_id=282345992]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2

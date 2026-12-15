@@ -43,4 +43,4 @@ max_polyphony = 2
 
 [resource]
 script = ExtResource("1_bank")
-events = Array[ExtResource("2_event")]([SubResource("Resource_ui_click"), SubResource("Resource_ui_hover"), SubResource("Resource_coin"), SubResource("Resource_hurt")])
+events = Array[Resource]([SubResource("Resource_ui_click"), SubResource("Resource_ui_hover"), SubResource("Resource_coin"), SubResource("Resource_hurt")])

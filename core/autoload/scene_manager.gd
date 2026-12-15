@@ -4,6 +4,7 @@ const LOADING_SCENE: PackedScene = preload("res://ui/boot/loading/loading_screen
 
 var scenes := {
 	"main_menu": "res://ui/main_menu/main_menu.tscn",
+	"lobby_menu": "res://ui/lobby_menu/lobby_menu.tscn",
 	"demo_2d": "res://gameplay/demo_level/demo_level_2d.tscn",
 	"demo_3d": "res://gameplay/demo_level/demo_level_3d.tscn",
 }
@@ -24,7 +25,7 @@ func change_scene(scene_id: StringName, payload: Dictionary = {}) -> void:
 	if _is_loading:
 		LogManager.warn("Scene change already in progress", &"scene")
 		return
-	var path: String = scenes.get(scene_id, "") as String as String as String as String
+	var path: String = scenes.get(scene_id, "") as String
 	if path == "":
 		LogManager.error("Unknown scene: %s" % scene_id, &"scene")
 		SignalBus.scene_load_failed.emit(scene_id, "unknown_scene")

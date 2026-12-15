@@ -29,10 +29,10 @@ func boot() -> void:
 	await _go_to_main_menu()
 
 
-func start_new_game(scene_id: StringName = "demo_2d") -> void:
+func start_new_game(scene_id: StringName = "demo_3d") -> void:
 	if not SceneManager.has_scene(scene_id):
-		LogManager.warn("Unknown scene '%s', falling back to demo_2d" % scene_id, &"game")
-		scene_id = "demo_2d"
+		LogManager.warn("Unknown scene '%s', falling back to demo_3d" % scene_id, &"game")
+		scene_id = "demo_3d"
 	session = GameSession.new()
 	session.reset(scene_id, 3, _default_position(scene_id))
 	god_mode = false
@@ -46,7 +46,24 @@ func start_new_game(scene_id: StringName = "demo_2d") -> void:
 
 func join_game() -> void:
 	pass
-	#ToDo
+	#NetworkManager.join()
+
+
+## Starts the match on every peer. Only the host (Steam lobby owner) may call it.
+func start_match(scene_id: StringName = "demo_3d") -> void:
+	if not multiplayer.has_multiplayer_peer():
+		await start_new_game(scene_id)
+		return
+	if not multiplayer.is_server():
+		LogManager.warn("Only the host can start a match", &"net")
+		return
+	LogManager.info("Starting match on all peers: %s" % scene_id, &"net")
+	_start_match_rpc.rpc(scene_id)
+
+
+@rpc("authority", "call_local", "reliable")
+func _start_match_rpc(scene_id: StringName) -> void:
+	await start_new_game(scene_id)
 
 func pause_game() -> void:
 	if current_state != GameState.PLAYING:

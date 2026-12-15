@@ -1,8 +1,31 @@
 extends Node
 
+## Steam-only networking (GodotSteam + SteamMultiplayerPeer).
+## The host creates a lobby and clients join with the lobby ID; there is no IP or port.
+## The Steam peer is assigned to `multiplayer.multiplayer_peer`, so
+## MultiplayerSpawner, MultiplayerSynchronizer and `rpc` work as usual.
+
+signal lobby_ready(lobby_id: int)
+signal lobby_failed(reason: String)
+signal roster_changed(members: Array)
+signal steam_ready_changed(ready: bool)
+
+const APP_ID := 480
+const MAX_MEMBERS := 4
+const GAME_TAG := "survivor_multiplayer"
+
+## createLobby/joinLobby have no return value; if Steam never answers, fail instead of hanging.
+const LOBBY_TIMEOUT := 10.0
+
+var steam_ready := false
+var lobby_id := 0
+
+var _peer: SteamMultiplayerPeer
 var _is_server := false
 var _active := false
 var _status := "offline"
+var _pending := ""
+var _timeout_token := 0
 
 
 func _ready() -> void:
@@ -13,46 +36,261 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
+	if not ClassDB.class_exists("Steam"):
+		LogManager.error("GodotSteam is not loaded: co-op is disabled", &"net")
+		return
 
-func host(port: int = 7777, max_clients: int = 8) -> Error:
-	leave()
-	var peer := ENetMultiplayerPeer.new()
-	var error := peer.create_server(port, max_clients)
-	if error != OK:
-		LogManager.error("Could not host on port %d: %s" % [port, error_string(error)], &"net")
-		return error
-	multiplayer.multiplayer_peer = peer
-	_is_server = true
-	_active = true
-	_set_status("hosting:%d" % port)
-	LogManager.info("Hosting on port %d" % port, &"net")
+	Steam.lobby_created.connect(_on_lobby_created)
+	Steam.lobby_joined.connect(_on_lobby_joined)
+	Steam.lobby_chat_update.connect(_on_lobby_chat_update)
+	Steam.lobby_kicked.connect(_on_lobby_kicked)
+	Steam.join_requested.connect(_on_join_requested)
+
+	_init_steam()
+	_check_invite_command_line()
+
+
+func _process(_delta: float) -> void:
+	if steam_ready:
+		Steam.run_callbacks()
+
+
+func _exit_tree() -> void:
+	if steam_ready:
+		Steam.steamShutdown()
+		steam_ready = false
+
+
+# --- Steam ------------------------------------------------------------------
+
+func _init_steam() -> void:
+	if not Steam.isSteamRunning():
+		LogManager.warn("Steam is not running: Steam co-op is disabled", &"net")
+		return
+	var result: Dictionary = Steam.steamInitEx(APP_ID, false)
+	steam_ready = int(result.get("status", 1)) == 0
+	if not steam_ready:
+		LogManager.error("Steam failed to initialize: %s" % String(result.get("verbal", "")), &"net")
+		return
+	LogManager.info("Steam ready as %s (%d)" % [Steam.getPersonaName(), Steam.getSteamID()], &"net")
+	steam_ready_changed.emit(true)
+
+
+# --- Lobby ------------------------------------------------------------------
+
+## Legacy alias from the ENet version; prefer host_lobby() directly.
+func host(_port: int = 7777, _max_clients: int = MAX_MEMBERS) -> Error:
+	host_lobby()
 	return OK
 
 
-func join(address: String, port: int = 7777) -> Error:
+func host_lobby() -> void:
+	if not steam_ready:
+		_fail("Steam is not available")
+		return
 	leave()
-	var peer := ENetMultiplayerPeer.new()
-	var error := peer.create_client(address, port)
-	if error != OK:
-		LogManager.error("Could not join %s: %s" % [address, error_string(error)], &"net")
-		return error
-	multiplayer.multiplayer_peer = peer
-	_is_server = false
-	_active = true
-	_set_status("connecting:%s:%d" % [address, port])
-	LogManager.info("Joining %s:%d" % [address, port], &"net")
-	return OK
+	LogManager.info("Creating Steam lobby for %d players..." % MAX_MEMBERS, &"net")
+	Steam.createLobby(Steam.LOBBY_TYPE_PUBLIC, MAX_MEMBERS)
+	_arm_lobby_timeout("host")
+
+
+func join_lobby(id: int) -> void:
+	if not steam_ready:
+		_fail("Steam is not available")
+		return
+	if id <= 0:
+		_fail("Invalid lobby ID")
+		return
+	leave()
+	LogManager.info("Joining lobby %d..." % id, &"net")
+	Steam.joinLobby(id)
+	_arm_lobby_timeout("join")
+
+
+func join_lobby_by_text(text: String) -> void:
+	join_lobby(int(text.strip_edges()))
 
 
 func leave() -> void:
-	if _active:
-		var peer := multiplayer.multiplayer_peer
-		if peer is ENetMultiplayerPeer:
-			peer.close()
-	multiplayer.multiplayer_peer = null
-	_is_server = false
-	_active = false
+	if _peer != null:
+		_peer.close()
+		_peer = null
+	if steam_ready and lobby_id != 0:
+		Steam.leaveLobby(lobby_id)
+	_reset_local()
 	_set_status("offline")
+
+
+func invite_friend() -> void:
+	if lobby_id == 0:
+		_fail("You are not in a lobby yet")
+		return
+	Steam.activateGameOverlayInviteDialog(lobby_id)
+
+
+# --- Steam signals ----------------------------------------------------------
+
+func _on_lobby_created(result: int, new_lobby_id: int) -> void:
+	_pending = ""
+	if result != Steam.RESULT_OK:
+		_fail("Could not create lobby (%d)" % result)
+		return
+	lobby_id = new_lobby_id
+
+	_peer = SteamMultiplayerPeer.new()
+	_peer.no_nagle = true
+	_peer.server_relay = true
+
+	var err := _peer.host_with_lobby(lobby_id)
+	if err != OK:
+		_peer = null
+		lobby_id = 0
+		_fail("host_with_lobby failed: %s" % error_string(err))
+		return
+
+	multiplayer.multiplayer_peer = _peer
+	_is_server = true
+	_active = true
+	Steam.setLobbyJoinable(lobby_id, true)
+	Steam.setLobbyData(lobby_id, "game", GAME_TAG)
+	Steam.setLobbyData(lobby_id, "name", Steam.getPersonaName())
+	_set_status("hosting:%d" % lobby_id)
+	LogManager.info("Lobby created: %d" % lobby_id, &"net")
+	_emit_roster()
+	lobby_ready.emit(lobby_id)
+
+
+func _on_lobby_joined(joined_id: int, _permissions: int, _locked: bool, response: int) -> void:
+	_pending = ""
+	if response != Steam.CHAT_ROOM_ENTER_RESPONSE_SUCCESS:
+		_fail("Could not join lobby (%d)" % response)
+		return
+
+	lobby_id = joined_id
+
+	# The host also receives lobby_joined; its peer was already set up in lobby_created.
+	if _peer != null:
+		return
+
+	# Same Steam account hosting and joining: the owner is ourselves, so no peer would
+	# ever connect. Steam has one identity per account, so this cannot work.
+	if Steam.getLobbyOwner(lobby_id) == Steam.getSteamID():
+		# Do not call leave(): it would remove this account from the lobby the host owns.
+		_reset_local()
+		_set_status("offline")
+		_fail("You are already this lobby's host. Use a second Steam account to join")
+		return
+
+	_peer = SteamMultiplayerPeer.new()
+	_peer.server_relay = true
+	var err := _peer.connect_to_lobby(lobby_id)
+	if err != OK:
+		_peer = null
+		_fail("connect_to_lobby failed: %s" % error_string(err))
+		return
+
+	multiplayer.multiplayer_peer = _peer
+	_is_server = false
+	_active = true
+	_set_status("connecting:%d" % lobby_id)
+	_emit_roster()
+
+
+func _on_lobby_chat_update(changed_lobby_id: int, _changed_id: int, _making_change_id: int, _chat_state: int) -> void:
+	if changed_lobby_id != lobby_id:
+		return
+	_emit_roster()
+
+
+func _on_lobby_kicked(kicked_lobby_id: int, _admin_id: int, due_to_disconnect: int) -> void:
+	if kicked_lobby_id != lobby_id:
+		return
+	leave()
+	if due_to_disconnect == 0:
+		_fail("You were kicked from the lobby")
+	else:
+		_fail("Lost connection to the lobby")
+
+
+func _on_join_requested(requested_lobby_id: int, _friend_id: int) -> void:
+	join_lobby(requested_lobby_id)
+
+
+func _check_invite_command_line() -> void:
+	var args := OS.get_cmdline_args()
+	var index := args.find("+connect_lobby")
+	if index != -1 and index + 1 < args.size():
+		LogManager.info("Joining lobby from invite: %s" % args[index + 1], &"net")
+		join_lobby(int(args[index + 1]))
+
+
+# --- Multiplayer signals ----------------------------------------------------
+
+func _on_peer_connected(id: int) -> void:
+	LogManager.info("Peer connected: %d" % id, &"net")
+	SignalBus.network_peer_joined.emit(id)
+	_emit_roster()
+
+
+func _on_peer_disconnected(id: int) -> void:
+	LogManager.info("Peer disconnected: %d" % id, &"net")
+	SignalBus.network_peer_left.emit(id)
+	_emit_roster()
+
+
+func _on_connected_to_server() -> void:
+	_active = true
+	_set_status("connected:%d" % multiplayer.get_unique_id())
+	LogManager.info("Connected to host as peer %d" % multiplayer.get_unique_id(), &"net")
+	_emit_roster()
+
+
+func _on_connection_failed() -> void:
+	_cleanup_peer()
+	_fail("Could not connect to host")
+
+
+func _on_server_disconnected() -> void:
+	_cleanup_peer()
+	_fail("Host disconnected")
+
+
+# --- Roster and state -------------------------------------------------------
+
+func get_roster() -> Array[Dictionary]:
+	var members: Array[Dictionary] = []
+	if lobby_id == 0 or not steam_ready:
+		return members
+	var host_steam_id := Steam.getLobbyOwner(lobby_id)
+	for index in Steam.getNumLobbyMembers(lobby_id):
+		var member_steam_id := Steam.getLobbyMemberByIndex(lobby_id, index)
+		members.append({
+			"steam_id": member_steam_id,
+			"name": Steam.getFriendPersonaName(member_steam_id),
+			"peer_id": get_peer_id_for_steam_id(member_steam_id),
+			"is_host": member_steam_id == host_steam_id,
+		})
+	return members
+
+
+func get_peer_id_for_steam_id(steam_id: int) -> int:
+	if _peer == null:
+		return 0
+	return _peer.get_peer_id_for_steam_id(steam_id)
+
+
+func get_steam_id_for_peer_id(peer_id: int) -> int:
+	if _peer == null:
+		return 0
+	return _peer.get_steam_id_for_peer_id(peer_id)
+
+
+func get_lobby_id() -> int:
+	return lobby_id
+
+
+func is_steam_ready() -> bool:
+	return steam_ready
 
 
 func is_active() -> bool:
@@ -68,42 +306,54 @@ func get_status() -> Dictionary:
 		"active": _active,
 		"server": _is_server,
 		"status": _status,
+		"steam_ready": steam_ready,
+		"lobby_id": lobby_id,
 		"unique_id": multiplayer.get_unique_id() if _active else 0,
 		"peers": multiplayer.get_peers() if _active else PackedInt32Array(),
 	}
 
 
+# --- Internals --------------------------------------------------------------
+
+func _reset_local() -> void:
+	lobby_id = 0
+	multiplayer.multiplayer_peer = null
+	_is_server = false
+	_active = false
+	_pending = ""
+	_timeout_token += 1
+
+
+func _cleanup_peer() -> void:
+	if _peer != null:
+		_peer.close()
+		_peer = null
+	_reset_local()
+	_set_status("offline")
+
+
+## createLobby()/joinLobby() are asynchronous and can go unanswered; never leave the UI hanging.
+func _arm_lobby_timeout(action: String) -> void:
+	_pending = action
+	_timeout_token += 1
+	var token := _timeout_token
+	await get_tree().create_timer(LOBBY_TIMEOUT).timeout
+	if token != _timeout_token or _pending != action:
+		return
+	_pending = ""
+	_fail("Timed out creating the lobby" if action == "host" else "Timed out joining the lobby")
+
+
+func _emit_roster() -> void:
+	roster_changed.emit(get_roster())
+
+
+func _fail(reason: String) -> void:
+	LogManager.warn("Network: %s" % reason, &"net")
+	_set_status("error:" + reason)
+	lobby_failed.emit(reason)
+
+
 func _set_status(status: String) -> void:
 	_status = status
 	SignalBus.network_status_changed.emit(status)
-
-
-func _on_peer_connected(id: int) -> void:
-	LogManager.info("Peer connected: %d" % id, &"net")
-	SignalBus.network_peer_joined.emit(id)
-
-
-func _on_peer_disconnected(id: int) -> void:
-	LogManager.info("Peer disconnected: %d" % id, &"net")
-	SignalBus.network_peer_left.emit(id)
-
-
-func _on_connected_to_server() -> void:
-	_set_status("connected:%d" % multiplayer.get_unique_id())
-	LogManager.info("Connected to server", &"net")
-
-
-func _on_connection_failed() -> void:
-	_set_status("connection_failed")
-	LogManager.warn("Connection failed", &"net")
-	multiplayer.multiplayer_peer = null
-	_is_server = false
-	_active = false
-
-
-func _on_server_disconnected() -> void:
-	_set_status("server_disconnected")
-	LogManager.warn("Server disconnected", &"net")
-	multiplayer.multiplayer_peer = null
-	_is_server = false
-	_active = false
