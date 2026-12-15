@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://ccb45vwc24jm0"]
 
-[ext_resource type="Script" path="res://ui/main_menu/main_menu.gd" id="1_menu"]
+[ext_resource type="Script" uid="uid://cn1w2uda5bm56" path="res://ui/main_menu/main_menu.gd" id="1_menu"]
 
-[node name="MainMenu" type="Control"]
+[node name="MainMenu" type="Control" unique_id=84092923]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -11,7 +11,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_menu")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Background" type="ColorRect" parent="." unique_id=1260358371]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -20,7 +20,7 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.06, 0.07, 0.1, 1)
 
-[node name="Menu" type="VBoxContainer" parent="."]
+[node name="Menu" type="VBoxContainer" parent="." unique_id=859126853]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -35,44 +35,34 @@ grow_horizontal = 2
 grow_vertical = 2
 theme_override_constants/separation = 10
 
-[node name="Title" type="Label" parent="Menu"]
+[node name="Title" type="Label" parent="Menu" unique_id=1024933669]
 layout_mode = 2
 theme_override_font_sizes/font_size = 36
-text = "Godot Game Template"
+text = "Survivor Multiplayer"
 horizontal_alignment = 1
 
-[node name="Subtitle" type="Label" parent="Menu"]
-layout_mode = 2
-text = "2D and 3D starter project"
-horizontal_alignment = 1
+[node name="Subtitle" type="Label" parent="Menu" unique_id=1150300008]
 modulate = Color(0.7, 0.78, 0.9, 1)
-
-[node name="NewGame2DButton" type="Button" parent="Menu"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 44)
-text = "New Game (2D)"
+text = "Enjoy with your friends via Steam"
+horizontal_alignment = 1
 
-[node name="NewGame3DButton" type="Button" parent="Menu"]
-layout_mode = 2
+[node name="NewGameButton" type="Button" parent="Menu" unique_id=1935024201]
 custom_minimum_size = Vector2(0, 44)
-text = "New Game (3D)"
+layout_mode = 2
+text = "New Game"
 
-[node name="ContinueButton" type="Button" parent="Menu"]
-layout_mode = 2
+[node name="JoinGameButton" type="Button" parent="Menu" unique_id=1459388723]
 custom_minimum_size = Vector2(0, 44)
-text = "Continue"
+layout_mode = 2
+text = "Join Game"
 
-[node name="LoadButton" type="Button" parent="Menu"]
-layout_mode = 2
+[node name="SettingsButton" type="Button" parent="Menu" unique_id=282345992]
 custom_minimum_size = Vector2(0, 44)
-text = "Load Game"
-
-[node name="SettingsButton" type="Button" parent="Menu"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 44)
 text = "Settings"
 
-[node name="QuitButton" type="Button" parent="Menu"]
-layout_mode = 2
+[node name="QuitButton" type="Button" parent="Menu" unique_id=1393500978]
 custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
 text = "Quit"

@@ -1,11 +1,11 @@
-[gd_resource type="Resource" script_class="AudioBank" load_steps=11 format=3]
+[gd_resource type="Resource" script_class="AudioBank" format=3 uid="uid://buwwo8htg75w8"]
 
-[ext_resource type="Script" path="res://core/audio/audio_bank.gd" id="1_bank"]
-[ext_resource type="Script" path="res://core/audio/audio_event.gd" id="2_event"]
-[ext_resource type="AudioStream" path="res://shared/assets/audio/ui/ui_click.wav" id="3_click"]
-[ext_resource type="AudioStream" path="res://shared/assets/audio/ui/ui_hover.wav" id="4_hover"]
-[ext_resource type="AudioStream" path="res://shared/assets/audio/sfx/coin_pickup.wav" id="5_coin"]
-[ext_resource type="AudioStream" path="res://shared/assets/audio/sfx/hurt.wav" id="6_hurt"]
+[ext_resource type="Script" uid="uid://cl8kfp8dpfsvd" path="res://core/audio/audio_bank.gd" id="1_bank"]
+[ext_resource type="Script" uid="uid://r1shvbt3djva" path="res://core/audio/audio_event.gd" id="2_event"]
+[ext_resource type="AudioStream" uid="uid://b8hq3h0fjcwpr" path="res://shared/assets/audio/ui/ui_click.wav" id="3_click"]
+[ext_resource type="AudioStream" uid="uid://hyjgvclckcgk" path="res://shared/assets/audio/ui/ui_hover.wav" id="4_hover"]
+[ext_resource type="AudioStream" uid="uid://bdvvskpttfgrq" path="res://shared/assets/audio/sfx/coin_pickup.wav" id="5_coin"]
+[ext_resource type="AudioStream" uid="uid://ciy2y2wrjttr8" path="res://shared/assets/audio/sfx/hurt.wav" id="6_hurt"]
 
 [sub_resource type="Resource" id="Resource_ui_click"]
 script = ExtResource("2_event")
@@ -13,7 +13,6 @@ id = &"ui_click"
 stream = ExtResource("3_click")
 bus = &"UI"
 volume_db = -6.0
-pitch_scale = 1.0
 pitch_jitter = 0.02
 max_polyphony = 4
 
@@ -23,7 +22,6 @@ id = &"ui_hover"
 stream = ExtResource("4_hover")
 bus = &"UI"
 volume_db = -12.0
-pitch_scale = 1.0
 pitch_jitter = 0.02
 max_polyphony = 4
 
@@ -31,9 +29,7 @@ max_polyphony = 4
 script = ExtResource("2_event")
 id = &"coin_pickup"
 stream = ExtResource("5_coin")
-bus = &"SFX"
 volume_db = -4.0
-pitch_scale = 1.0
 pitch_jitter = 0.03
 max_polyphony = 4
 
@@ -41,12 +37,10 @@ max_polyphony = 4
 script = ExtResource("2_event")
 id = &"hurt"
 stream = ExtResource("6_hurt")
-bus = &"SFX"
 volume_db = -4.0
-pitch_scale = 1.0
 pitch_jitter = 0.05
 max_polyphony = 2
 
 [resource]
 script = ExtResource("1_bank")
-events = [SubResource("Resource_ui_click"), SubResource("Resource_ui_hover"), SubResource("Resource_coin"), SubResource("Resource_hurt")]
+events = Array[ExtResource("2_event")]([SubResource("Resource_ui_click"), SubResource("Resource_ui_hover"), SubResource("Resource_coin"), SubResource("Resource_hurt")])

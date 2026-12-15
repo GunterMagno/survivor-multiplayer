@@ -18,16 +18,16 @@ Full design document for the survivor multiplayer project.
 
 ### Elevator pitch
 
-A cooperative wave-survival FPS where up to 4 players fight endless waves of 2D billboarded sprites in a 3D arena via Steam.
+A cooperative wave-survival FPS where up to 4 players fight endless waves of enemies in a 3D arena via Steam.
 
 ### High concept
 
-Up to 4 players cooperate in a closed 3D arena. The world is 3D, but players and enemies are 2D sprites that always face the camera. Between waves, each player chooses 1 of 3 randomized upgrades. Score is based on damage dealt to enemies. Difficulty scales with player count.
+Up to 4 players cooperate in a closed 3D arena. Players experience the game in first person, with only their weapon visible; teammates see their character models. Between waves, each player chooses 1 of 3 randomized upgrades. Score is based on damage dealt to enemies. Difficulty scales with player count.
 
 ### Unique selling points
 
 - Up to 4-player online co-op via Steam (GodotSteam)
-- 3D world with 2D billboarded characters and enemies
+- 3D character models for players and enemies
 - Wave-based survival with scaling difficulty (+10% enemies and +10% HP per extra player)
 - Randomized upgrade selection between waves (pick 1 of 3)
 - Score based on damage dealt, not kill count
@@ -95,9 +95,12 @@ Closed 3D arena with walls and interior obstacles (crates, pillars, etc.).
 
 - Health: 100 HP
 - View: First-person (weapon only visible)
+- Character model: Visible to other players in multiplayer
 - Controls: Keyboard and gamepad supported
 
 ### Enemies
+
+Enemies use 3D models and animations.
 
 | Enemy | HP | Damage | Behavior |
 |-------|----|--------|----------|

@@ -17,7 +17,7 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	var input := Input.get_vector(&"move_left", &"move_right", &"move_up", &"move_down")
+	var input := Input.get_vector(&"ui_left", &"ui_right", &"ui_up", &"ui_down")
 	velocity = Vector3(input.x, 0.0, input.y) * stats.move_speed_3d
 	move_and_slide()
 	position.x = clampf(position.x, -MARGIN, MARGIN)

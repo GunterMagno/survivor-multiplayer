@@ -1,4 +1,4 @@
-﻿class_name GameSession
+class_name GameSession
 extends RefCounted
 
 signal score_changed(score: int)
@@ -92,4 +92,3 @@ static func from_dict(source: Dictionary) -> GameSession:
 		session.player_position.append(float(value))
 	session.playtime = float(source.get("playtime", 0.0))
 	return session
-

@@ -257,17 +257,3 @@ func _cmd_load(args: PackedStringArray) -> void:
 		return
 	GameManager.load_game(int(args[0]))
 	_print_line("Game loaded from slot %d." % args[0])
-
-
-func _cmd_saves(_args: PackedStringArray) -> void:
-	for slot in range(SaveManager.AUTOSAVE_SLOT, SaveManager.MAX_MANUAL_SLOTS + 1):
-		var info := SaveManager.get_slot_info(slot)
-		if bool(info.get("exists", false)):
-			_print_line("Slot %d: %s | %s | %.1fs" % [
-				slot,
-				info.get("scene_id", ""),
-				Time.get_datetime_string_from_unix_time(int(info.get("saved_at", 0))),
-				float(info.get("playtime", 0.0)),
-			])
-		else:
-			_print_line("Slot %d: empty" % slot, Color(0.6, 0.65, 0.7))
