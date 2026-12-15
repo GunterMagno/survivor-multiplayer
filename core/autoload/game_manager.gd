@@ -54,6 +54,7 @@ func pause_game() -> void:
 	current_state = GameState.PAUSED
 	get_tree().paused = true
 	UIManager.push_screen("pause_menu")
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	SignalBus.game_paused.emit(true)
 	LogManager.debug("Game paused", &"game")
 
@@ -63,6 +64,7 @@ func resume_game() -> void:
 		return
 	UIManager.pop_screen(UIManager.LAYER_MENU)
 	get_tree().paused = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	current_state = GameState.PLAYING
 	SignalBus.game_paused.emit(false)
 	SignalBus.game_resumed.emit()
@@ -136,6 +138,8 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if DebugConsole.visible:
+		return
 	if not InputMap.has_action("ui_pause"):
 		return
 	if event.is_action_pressed("ui_pause"):

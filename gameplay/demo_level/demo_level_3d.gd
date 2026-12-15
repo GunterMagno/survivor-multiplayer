@@ -12,7 +12,6 @@ var _total_coins := 0
 
 
 func _ready() -> void:
-	camera.look_at_from_position(Vector3(0.0, 9.0, 11.0), Vector3.ZERO, Vector3.UP)
 	GameManager.register_gameplay_controller(self)
 	_session = GameManager.get_session()
 	if _session == null:

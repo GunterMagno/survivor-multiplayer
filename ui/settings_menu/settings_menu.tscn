@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://cpbpo2uhbrrd5"]
 
-[ext_resource type="Script" path="res://ui/settings_menu/settings_menu.gd" id="1_settings"]
+[ext_resource type="Script" uid="uid://dt8b4f3rdflvt" path="res://ui/settings_menu/settings_menu.gd" id="1_settings"]
 
-[node name="SettingsMenu" type="Control"]
+[node name="SettingsMenu" type="Control" unique_id=1452886130]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -11,7 +11,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_settings")
 
-[node name="Dim" type="ColorRect" parent="."]
+[node name="Dim" type="ColorRect" parent="." unique_id=662152306]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -20,7 +20,7 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0, 0, 0, 0.65)
 
-[node name="Panel" type="PanelContainer" parent="."]
+[node name="Panel" type="PanelContainer" parent="." unique_id=1704496968]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -34,93 +34,110 @@ offset_bottom = 270.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="VBox" type="VBoxContainer" parent="Panel"]
+[node name="VBox" type="VBoxContainer" parent="Panel" unique_id=685484023]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="Title" type="Label" parent="Panel/VBox"]
+[node name="Title" type="Label" parent="Panel/VBox" unique_id=353214230]
 layout_mode = 2
 theme_override_font_sizes/font_size = 28
 text = "Settings"
 horizontal_alignment = 1
 
-[node name="MasterRow" type="HBoxContainer" parent="Panel/VBox"]
+[node name="MasterRow" type="HBoxContainer" parent="Panel/VBox" unique_id=1695102987]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="MasterLabel" type="Label" parent="Panel/VBox/MasterRow"]
-layout_mode = 2
+[node name="MasterLabel" type="Label" parent="Panel/VBox/MasterRow" unique_id=1551374028]
 custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
 text = "Master"
 
-[node name="MasterSlider" type="HSlider" parent="Panel/VBox/MasterRow"]
+[node name="MasterSlider" type="HSlider" parent="Panel/VBox/MasterRow" unique_id=214582698]
 layout_mode = 2
 size_flags_horizontal = 3
 max_value = 1.0
 step = 0.01
 value = 0.8
 
-[node name="MusicRow" type="HBoxContainer" parent="Panel/VBox"]
+[node name="MusicRow" type="HBoxContainer" parent="Panel/VBox" unique_id=124123649]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="MusicLabel" type="Label" parent="Panel/VBox/MusicRow"]
-layout_mode = 2
+[node name="MusicLabel" type="Label" parent="Panel/VBox/MusicRow" unique_id=1605444989]
 custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
 text = "Music"
 
-[node name="MusicSlider" type="HSlider" parent="Panel/VBox/MusicRow"]
+[node name="MusicSlider" type="HSlider" parent="Panel/VBox/MusicRow" unique_id=1691584664]
 layout_mode = 2
 size_flags_horizontal = 3
 max_value = 1.0
 step = 0.01
 value = 0.7
 
-[node name="SfxRow" type="HBoxContainer" parent="Panel/VBox"]
+[node name="SfxRow" type="HBoxContainer" parent="Panel/VBox" unique_id=1575136727]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="SfxLabel" type="Label" parent="Panel/VBox/SfxRow"]
-layout_mode = 2
+[node name="SfxLabel" type="Label" parent="Panel/VBox/SfxRow" unique_id=933019655]
 custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
 text = "SFX"
 
-[node name="SfxSlider" type="HSlider" parent="Panel/VBox/SfxRow"]
+[node name="SfxSlider" type="HSlider" parent="Panel/VBox/SfxRow" unique_id=353145733]
 layout_mode = 2
 size_flags_horizontal = 3
 max_value = 1.0
 step = 0.01
 value = 0.8
 
-[node name="UiRow" type="HBoxContainer" parent="Panel/VBox"]
+[node name="UiRow" type="HBoxContainer" parent="Panel/VBox" unique_id=1289351500]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="UiLabel" type="Label" parent="Panel/VBox/UiRow"]
-layout_mode = 2
+[node name="UiLabel" type="Label" parent="Panel/VBox/UiRow" unique_id=276104401]
 custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
 text = "UI"
 
-[node name="UiSlider" type="HSlider" parent="Panel/VBox/UiRow"]
+[node name="UiSlider" type="HSlider" parent="Panel/VBox/UiRow" unique_id=4538318]
 layout_mode = 2
 size_flags_horizontal = 3
 max_value = 1.0
 step = 0.01
 value = 0.8
 
-[node name="FullscreenRow" type="HBoxContainer" parent="Panel/VBox"]
+[node name="FullscreenRow" type="HBoxContainer" parent="Panel/VBox" unique_id=741276958]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="FullscreenLabel" type="Label" parent="Panel/VBox/FullscreenRow"]
+[node name="FullscreenLabel" type="Label" parent="Panel/VBox/FullscreenRow" unique_id=1383801664]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Fullscreen"
 
-[node name="FullscreenCheck" type="CheckButton" parent="Panel/VBox/FullscreenRow"]
+[node name="FullscreenCheck" type="CheckButton" parent="Panel/VBox/FullscreenRow" unique_id=914687728]
 layout_mode = 2
 
-[node name="BackButton" type="Button" parent="Panel/VBox"]
+[node name="MouseSensibilityRow" type="HBoxContainer" parent="Panel/VBox" unique_id=2089951907]
 layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="MouseSensibilityLabel" type="Label" parent="Panel/VBox/MouseSensibilityRow" unique_id=137895901]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Mouse Sensibility"
+
+[node name="MouseSensibilitySlider" type="HSlider" parent="Panel/VBox/MouseSensibilityRow" unique_id=1265144374]
+layout_mode = 2
+size_flags_horizontal = 19
+min_value = 0.0002
+max_value = 0.003
+step = 0.0001
+value = 0.001
+
+[node name="BackButton" type="Button" parent="Panel/VBox" unique_id=1682645419]
 custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
 text = "Back"
