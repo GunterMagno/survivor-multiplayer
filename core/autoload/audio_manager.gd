@@ -3,6 +3,7 @@ extends Node
 const SFX_POOL_SIZE := 8
 const UI_POOL_SIZE := 4
 const MUSIC_POOL_SIZE := 2
+const AUDIO_BANK = preload("res://data/audio/audio_bank.tres")
 
 var _events := {}
 var _sfx_pool: Array[AudioStreamPlayer] = []
@@ -16,16 +17,17 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_buses()
 	_create_pools()
+	_load_events()
 	apply_settings()
 	SignalBus.settings_changed.connect(_on_settings_changed)
 	LogManager.info("Audio ready", &"audio")
 
 
 func play(event_id: StringName, volume_offset_db: float = 0.0) -> void:
-	var event: Dictionary = _events.get(event_id) as Dictionary as Dictionary as Dictionary as Dictionary as Dictionary as Dictionary as Dictionary
-	if event == null:
+	if not _events.has(event_id):
 		LogManager.warn("Unknown audio event: %s" % event_id, &"audio")
 		return
+	var event: Dictionary = _events[event_id]
 	if event.get("bus", &"SFX") == &"Music":
 		play_music(event_id, event.get("volume_db", 0.0) + volume_offset_db)
 		return
@@ -44,10 +46,10 @@ func play(event_id: StringName, volume_offset_db: float = 0.0) -> void:
 
 
 func play_music(event_id: StringName, volume_db: float = 0.0) -> void:
-	var event: Dictionary = _events.get(event_id) as Dictionary as Dictionary as Dictionary as Dictionary as Dictionary as Dictionary as Dictionary
-	if event == null:
+	if not _events.has(event_id):
 		LogManager.warn("Unknown music event: %s" % event_id, &"audio")
 		return
+	var event: Dictionary = _events[event_id]
 	var next_index := 1 - _current_music
 	var next := _music_players[next_index]
 	next.stream = event.get("stream")
@@ -124,6 +126,18 @@ func _create_pools() -> void:
 		player.process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(player)
 		_music_players.append(player)
+
+
+func _load_events() -> void:
+	for event: Resource in AUDIO_BANK.get("events"):
+		register_event(
+			event.get("id"),
+			event.get("stream"),
+			event.get("bus"),
+			event.get("volume_db"),
+			event.get("pitch_scale"),
+			event.get("pitch_jitter")
+		)
 
 
 func _find_idle(pool: Array[AudioStreamPlayer]) -> AudioStreamPlayer:

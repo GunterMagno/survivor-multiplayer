@@ -1,7 +1,7 @@
 class_name Slime3D
 extends Area3D
 
-signal touched_player(damage: int)
+signal touched_player(body: Node, damage: int)
 
 @export var stats: EntityStats
 
@@ -16,4 +16,4 @@ func _ready() -> void:
 
 func _on_body_entered(body: Node) -> void:
 	if body.is_in_group(&"player"):
-		touched_player.emit(_damage)
+		touched_player.emit(body, _damage)

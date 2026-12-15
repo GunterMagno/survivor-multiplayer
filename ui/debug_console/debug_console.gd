@@ -13,6 +13,7 @@ signal close_requested
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	input.keep_editing_on_text_submit = true
 	input.text_submitted.connect(_on_text_submitted)
 	input.gui_input.connect(_on_input_gui_input)
 

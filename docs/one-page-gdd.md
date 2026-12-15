@@ -6,7 +6,7 @@ Quick pitch document for the survivor multiplayer project.
 
 **Game title:** Survivor Multiplayer
 
-**Elevator pitch:** A cooperative wave-survival FPS where up to 4 players fight endless waves of 2D billboarded sprites in a 3D arena via Steam.
+**Elevator pitch:** A cooperative wave-survival FPS where up to 4 players fight endless waves of enemies in a 3D arena via Steam.
 
 **Genre:** Wave-based co-op survivor FPS
 
@@ -26,7 +26,7 @@ Quick pitch document for the survivor multiplayer project.
 ## Key Features
 
 - Up to 4-player online co-op via Steam (GodotSteam)
-- 3D arena with 2D billboarded characters and enemies that always face the camera
+- First-person view with 3D characters and enemies
 - Wave-based survival with scaling difficulty (+10% enemies and +10% HP per extra player)
 - Three randomized upgrade options between waves; each upgrade has a cap
 - Weapons: pistol, shotgun, and machine gun unlocked by individual kill counts
@@ -47,8 +47,8 @@ Quick pitch document for the survivor multiplayer project.
 
 ## Art & Audio Direction
 
-- **Visual style:** 3D world with 2D billboarded sprites for players and enemies
-- **Placeholder sprites** for 2D billboarded entities
+- **Visual style:** 3D arena and characters, viewed in first person
+- **Placeholder 3D models** for characters and enemies
 - **Placeholder audio** for gunfire, hits, and UI
 
 ## Success Criteria

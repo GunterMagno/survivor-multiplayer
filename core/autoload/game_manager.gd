@@ -1,4 +1,4 @@
-﻿extends Node
+extends Node
 
 enum GameState {
 	BOOT,
@@ -29,10 +29,10 @@ func boot() -> void:
 	await _go_to_main_menu()
 
 
-func start_new_game(scene_id: StringName = "demo_2d") -> void:
+func start_new_game(scene_id: StringName = "demo_3d") -> void:
 	if not SceneManager.has_scene(scene_id):
-		LogManager.warn("Unknown scene '%s', falling back to demo_2d" % scene_id, &"game")
-		scene_id = "demo_2d"
+		LogManager.warn("Unknown scene '%s', falling back to demo_3d" % scene_id, &"game")
+		scene_id = "demo_3d"
 	session = GameSession.new()
 	session.reset(scene_id, 3, _default_position(scene_id))
 	god_mode = false
@@ -44,58 +44,26 @@ func start_new_game(scene_id: StringName = "demo_2d") -> void:
 	LogManager.info("New game started: %s" % scene_id, &"game")
 
 
-func continue_game() -> void:
-	var slot := SaveManager.get_latest_slot()
-	if slot == -1:
-		return
-	var raw := SaveManager.load_game(slot)
-	if raw.is_empty():
-		return
-	session = GameSession.from_dict(raw.get("data", {}))
-	var scene_id := StringName(raw.get("scene_id", session.scene_id))
-	if not SceneManager.has_scene(scene_id):
-		scene_id = "demo_2d"
-	session.scene_id = scene_id
-	get_tree().paused = false
-	UIManager.clear_all()
-	await SceneManager.change_scene(scene_id)
-	if SceneManager.current_scene_id != scene_id:
-		return
-	_enter_playing()
-	LogManager.info("Game continued from slot %d" % slot, &"game")
+func join_game() -> void:
+	pass
+	#NetworkManager.join()
 
 
-func save_game(slot: int) -> bool:
-	if session == null or _gameplay_controller == null:
-		return false
-	if _gameplay_controller.has_method("get_player_position_array"):
-		var position: Array = _gameplay_controller.call("get_player_position_array") as Array
-		session.player_position = position
-	var scene_id := current_scene_id()
-	var meta := {
-		"scene_id": String(scene_id),
-		"playtime": session.playtime,
-	}
-	var saved := SaveManager.save_game(slot, session.to_dict(), meta)
-	return saved
-
-
-func load_game(slot: int) -> void:
-	var raw := SaveManager.load_game(slot)
-	if raw.is_empty():
+## Starts the match on every peer. Only the host (Steam lobby owner) may call it.
+func start_match(scene_id: StringName = "demo_3d") -> void:
+	if not multiplayer.has_multiplayer_peer():
+		await start_new_game(scene_id)
 		return
-	session = GameSession.from_dict(raw.get("data", {}))
-	var scene_id := StringName(raw.get("scene_id", session.scene_id))
-	if not SceneManager.has_scene(scene_id):
-		scene_id = "demo_2d"
-	session.scene_id = scene_id
-	get_tree().paused = false
-	UIManager.clear_all()
-	await SceneManager.change_scene(scene_id)
-	if SceneManager.current_scene_id != scene_id:
+	if not multiplayer.is_server():
+		LogManager.warn("Only the host can start a match", &"net")
 		return
-	_enter_playing()
+	LogManager.info("Starting match on all peers: %s" % scene_id, &"net")
+	_start_match_rpc.rpc(scene_id)
 
+
+@rpc("authority", "call_local", "reliable")
+func _start_match_rpc(scene_id: StringName) -> void:
+	await start_new_game(scene_id)
 
 func pause_game() -> void:
 	if current_state != GameState.PLAYING:
@@ -103,6 +71,7 @@ func pause_game() -> void:
 	current_state = GameState.PAUSED
 	get_tree().paused = true
 	UIManager.push_screen("pause_menu")
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	SignalBus.game_paused.emit(true)
 	LogManager.debug("Game paused", &"game")
 
@@ -112,6 +81,7 @@ func resume_game() -> void:
 		return
 	UIManager.pop_screen(UIManager.LAYER_MENU)
 	get_tree().paused = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	current_state = GameState.PLAYING
 	SignalBus.game_paused.emit(false)
 	SignalBus.game_resumed.emit()
@@ -126,8 +96,8 @@ func toggle_pause() -> void:
 
 
 func quit_to_menu() -> void:
-	if session != null and _gameplay_controller != null:
-		save_game(SaveManager.AUTOSAVE_SLOT)
+	#if session != null and _gameplay_controller != null:
+	#	save_game(SaveManager.AUTOSAVE_SLOT)
 	session = null
 	_gameplay_controller = null
 	god_mode = false
@@ -136,8 +106,8 @@ func quit_to_menu() -> void:
 
 
 func quit_game() -> void:
-	if session != null and _gameplay_controller != null:
-		save_game(SaveManager.AUTOSAVE_SLOT)
+	#if session != null and _gameplay_controller != null:
+	#	save_game(SaveManager.AUTOSAVE_SLOT)
 	LogManager.info("Quitting game", &"game")
 	get_tree().quit()
 
@@ -185,9 +155,11 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not InputMap.has_action("pause"):
+	if DebugConsole.visible:
 		return
-	if event.is_action_pressed("pause"):
+	if not InputMap.has_action("ui_pause"):
+		return
+	if event.is_action_pressed("ui_pause"):
 		toggle_pause()
 		get_viewport().set_input_as_handled()
 
@@ -216,6 +188,6 @@ func _default_position(scene_id: StringName) -> Array:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		if session != null and _gameplay_controller != null:
-			save_game(SaveManager.AUTOSAVE_SLOT)
+		#if session != null and _gameplay_controller != null:
+		#	save_game(SaveManager.AUTOSAVE_SLOT)
 		get_tree().quit()

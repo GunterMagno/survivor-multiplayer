@@ -7,6 +7,7 @@ var _commands := {}
 var _history: Array[String] = []
 var _history_index := 0
 var _enabled := false
+var _previous_mouse_mode := Input.MOUSE_MODE_VISIBLE
 
 
 func _ready() -> void:
@@ -71,6 +72,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _open() -> void:
+	_previous_mouse_mode = Input.get_mouse_mode()
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	visible = true
 	_view.clear_output()
 	_print_line("Type 'help' for the command list.", Color(0.6, 0.7, 0.9))
@@ -79,6 +82,7 @@ func _open() -> void:
 
 func _close() -> void:
 	visible = false
+	Input.set_mouse_mode(_previous_mouse_mode)
 
 
 func execute_line(line: String) -> void:
@@ -92,10 +96,10 @@ func execute_line(line: String) -> void:
 	if tokens.is_empty():
 		return
 	var command_name := StringName(tokens[0])
-	var command: Dictionary = _commands.get(command_name) as Dictionary
-	if command == null:
+	if not _commands.has(command_name):
 		_print_line("Unknown command: %s" % command_name, Color(1.0, 0.45, 0.45))
 		return
+	var command: Dictionary = _commands[command_name]
 	var args := tokens.slice(1)
 	if args.size() < command["min_args"] or args.size() > command["max_args"]:
 		_print_line("Usage: %s" % command["usage"], Color(1.0, 0.75, 0.35))
@@ -169,10 +173,11 @@ func _cmd_help(args: PackedStringArray) -> void:
 			var cmd: Dictionary = _commands[command] as Dictionary
 			_print_line("  %-14s %s" % [cmd["name"], cmd["description"]], Color(0.8, 0.85, 0.95))
 		return
-	var command: Dictionary = _commands.get(StringName(args[0])) as Dictionary
-	if command == null:
+	var command_name := StringName(args[0])
+	if not _commands.has(command_name):
 		_print_line("Unknown command: %s" % args[0], Color(1.0, 0.45, 0.45))
 		return
+	var command: Dictionary = _commands[command_name]
 	_print_line("%s - %s" % [command["name"], command["description"]], Color(0.7, 0.85, 1.0))
 	_print_line("Usage: %s" % command["usage"], Color(0.8, 0.85, 0.95))
 
@@ -257,17 +262,3 @@ func _cmd_load(args: PackedStringArray) -> void:
 		return
 	GameManager.load_game(int(args[0]))
 	_print_line("Game loaded from slot %d." % args[0])
-
-
-func _cmd_saves(_args: PackedStringArray) -> void:
-	for slot in range(SaveManager.AUTOSAVE_SLOT, SaveManager.MAX_MANUAL_SLOTS + 1):
-		var info := SaveManager.get_slot_info(slot)
-		if bool(info.get("exists", false)):
-			_print_line("Slot %d: %s | %s | %.1fs" % [
-				slot,
-				info.get("scene_id", ""),
-				Time.get_datetime_string_from_unix_time(int(info.get("saved_at", 0))),
-				float(info.get("playtime", 0.0)),
-			])
-		else:
-			_print_line("Slot %d: empty" % slot, Color(0.6, 0.65, 0.7))

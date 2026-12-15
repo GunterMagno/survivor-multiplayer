@@ -1,0 +1,89 @@
+[gd_scene format=3 uid="uid://di84m8v2dgiid"]
+
+[ext_resource type="Script" uid="uid://brhhkxkwppo7u" path="res://ui/lobby_menu/lobby_menu.gd" id="1_1sitr"]
+
+[node name="LobbyMenu" type="Control" unique_id=1592868412]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_1sitr")
+
+[node name="Background" type="ColorRect" parent="." unique_id=315750294]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.06, 0.07, 0.1, 1)
+
+[node name="Menu" type="VBoxContainer" parent="." unique_id=1346648594]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -230.0
+offset_top = -280.0
+offset_right = 230.0
+offset_bottom = 280.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="Menu" unique_id=1221801656]
+layout_mode = 2
+theme_override_font_sizes/font_size = 36
+text = "Lobby"
+horizontal_alignment = 1
+
+[node name="Players" type="Label" parent="Menu" unique_id=1750840924]
+modulate = Color(0.7, 0.78, 0.9, 1)
+layout_mode = 2
+text = "Players: 0/4"
+horizontal_alignment = 1
+
+[node name="Address" type="Label" parent="Menu" unique_id=661057937]
+modulate = Color(0.7, 0.78, 0.9, 1)
+layout_mode = 2
+text = "Lobby ID: -"
+horizontal_alignment = 1
+
+[node name="CopyIdButton" type="Button" parent="Menu"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "Copy Lobby ID"
+
+[node name="Status" type="Label" parent="Menu"]
+modulate = Color(0.7, 0.78, 0.9, 1)
+layout_mode = 2
+text = ""
+horizontal_alignment = 1
+
+[node name="VBoxContainer" type="VBoxContainer" parent="Menu" unique_id=411800988]
+layout_mode = 2
+
+[node name="HBoxContainer" type="HBoxContainer" parent="Menu/VBoxContainer" unique_id=396019674]
+layout_mode = 2
+
+[node name="PutHerePlayers" type="Control" parent="Menu/VBoxContainer/HBoxContainer" unique_id=1275753918]
+layout_mode = 2
+
+[node name="InviteFriendButton" type="Button" parent="Menu" unique_id=2073758218]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Invite Friend"
+
+[node name="StartGameButton" type="Button" parent="Menu" unique_id=21162067]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Start Game"
+
+[node name="MenuButton" type="Button" parent="Menu" unique_id=1563019377]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Main Menu"
