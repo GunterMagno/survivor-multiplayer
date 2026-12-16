@@ -18,3 +18,7 @@
 *.mp3 binary
 *.ttf binary
 *.otf binary
+
+*.exe binary
+*.dll binary
+*.pck binary
