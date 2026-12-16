@@ -6,6 +6,8 @@ signal reload_started(duration: float)
 signal reload_finished
 signal weapon_fired
 
+const DEFAULT_MUZZLE_LOCAL := Vector3(0.0, 0.055, -0.43)
+
 @export var stats: WeaponStats
 
 var current_ammo := 0
@@ -14,6 +16,7 @@ var _reload_time_remaining := 0.0
 var _next_fire_time_usec := 0
 var _registered_fire_sound_id: StringName
 var _muzzle_flash: OmniLight3D
+var _muzzle_marker: Node3D
 var _muzzle_flash_remaining := 0.0
 
 
@@ -49,6 +52,7 @@ func _ready() -> void:
 
 	current_ammo = stats.magazine_size
 	ammo_changed.emit(current_ammo, stats.magazine_size)
+	_muzzle_marker = get_node_or_null("Muzzle") as Node3D
 	_setup_muzzle_flash()
 	_register_fire_sound()
 
@@ -146,6 +150,14 @@ func show_muzzle_flash() -> void:
 	_muzzle_flash.visible = true
 
 
+func get_muzzle_global_position() -> Vector3:
+	if _muzzle_marker == null or not is_instance_valid(_muzzle_marker):
+		_muzzle_marker = get_node_or_null("Muzzle") as Node3D
+	if _muzzle_marker != null:
+		return _muzzle_marker.global_position
+	return global_transform * DEFAULT_MUZZLE_LOCAL
+
+
 func _register_fire_sound() -> bool:
 	if stats == null or stats.fire_sound == null:
 		return false
@@ -173,7 +185,9 @@ func _register_fire_sound() -> bool:
 
 func _setup_muzzle_flash() -> void:
 	_muzzle_flash = OmniLight3D.new()
-	_muzzle_flash.position = Vector3(0.0, 0.055, -0.43)
+	_muzzle_flash.position = (
+		_muzzle_marker.position if _muzzle_marker != null else DEFAULT_MUZZLE_LOCAL
+	)
 	_muzzle_flash.light_color = Color(1.0, 0.68, 0.24)
 	_muzzle_flash.light_energy = 1.5
 	_muzzle_flash.omni_range = 1.5

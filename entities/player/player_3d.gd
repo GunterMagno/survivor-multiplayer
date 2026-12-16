@@ -103,6 +103,13 @@ func apply_weapon_state(index: int, state: Dictionary) -> void:
 	weapon.apply_authoritative_state(state)
 
 
+func get_muzzle_global_position(weapon_index: int) -> Vector3:
+	var weapon := get_weapon(weapon_index)
+	if weapon != null:
+		return weapon.get_muzzle_global_position()
+	return camera.global_position
+
+
 ## Only the peer that owns this player reads input and renders the camera.
 func _setup_authority() -> void:
 	var is_local := is_multiplayer_authority()
@@ -119,6 +126,10 @@ func _setup_authority() -> void:
 
 func _physics_process(delta: float) -> void:
 	if not is_multiplayer_authority():
+		return
+	if health.is_dead():
+		velocity = Vector3.ZERO
+		_fire_held = false
 		return
 
 	var input := Vector2.ZERO
@@ -176,7 +187,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_released(&"shoot"):
 		_fire_held = false
 		return
-	if DebugConsole.visible or get_tree().paused:
+	if DebugConsole.visible or get_tree().paused or health.is_dead():
+		_fire_held = false
 		return
 
 	if event.is_action_pressed(&"shoot") and not event.is_echo():

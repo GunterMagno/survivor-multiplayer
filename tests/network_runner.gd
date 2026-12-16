@@ -308,14 +308,22 @@ func _run_host() -> void:
 	_check(bool(data.get("tracer", false)) and bool(data.get("flash", false)),
 		"client created the tracer and world muzzle flash")
 
-	# 14. Death and respawn replicate across peers.
+	# 14. Death and respawn replicate across peers; only the dead peer spectates.
 	level._apply_player_damage.rpc(_client_id, 999)
+	var client_dead_on_host := await _wait_until(
+		func() -> bool: return client_player.health.is_dead(),
+		2.0
+	)
+	_check(client_dead_on_host, "client death replicated to the host")
+	_check(host_player.camera.current, "host first-person camera stays active when the client dies")
+	_check(not level.spectator_camera.current,
+		"host does not enter spectator mode when the client dies")
 	data = await _host_step(STEP_VERIFY_RESPAWN)
 	var server_respawned := await _wait_until(
 		func() -> bool:
 			return not client_player.health.is_dead() \
 				and client_player.position.distance_to(SPAWN_POINT) < 0.6,
-		3.0
+		5.0
 	)
 	_check(server_respawned, "server copy of client respawned at the spawn point")
 	_check(client_player.health.current_health == client_player.health.max_health,
@@ -484,14 +492,29 @@ func _client_execute_step(level: DemoLevel3D, player: Player3D, step: int) -> Di
 				"flash": _effects["flash"],
 			}
 		STEP_VERIFY_RESPAWN:
+			var spectating := await _wait_until(
+				func() -> bool:
+					return player.health.is_dead() \
+						and level.spectator_camera != null \
+						and level.spectator_camera.current \
+						and not player.camera.current,
+				2.0
+			)
+			_check(spectating, "client switches to the overhead spectator camera on death")
+			if spectating:
+				_check(level.spectator_camera.global_position.y > 10.0,
+					"client spectator camera is above the level")
 			var respawned := await _wait_until(
 				func() -> bool:
 					return not player.health.is_dead() \
 						and player.health.current_health == player.health.max_health \
 						and player.position.distance_to(SPAWN_POINT) < 0.6,
-				4.0
+				6.0
 			)
 			_check(respawned, "client respawned at the spawn point with full health")
+			_check(player.camera.current, "client first-person camera restored after respawn")
+			_check(not level.spectator_camera.current,
+				"client spectator camera disabled after respawn")
 			return {
 				"health": player.health.current_health,
 				"at_spawn": player.position.distance_to(SPAWN_POINT) < 0.6,

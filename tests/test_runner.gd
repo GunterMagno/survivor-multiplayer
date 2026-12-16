@@ -220,7 +220,10 @@ func _test_weapon_audio_and_stats() -> void:
 		_check(weapon != null, "%s scene instantiates as Weapon" % label)
 		if weapon != null:
 			_check(weapon is Weapon, "%s root has the Weapon script" % label)
+			_check(weapon.get_node_or_null("Muzzle") is Marker3D, "%s scene has a muzzle marker" % label)
 			add_child(weapon)
+			_check(weapon.get_muzzle_global_position().distance_to(weapon.global_position) > 0.1,
+				"%s muzzle marker is offset from the view model origin" % label)
 			_check(weapon._register_fire_sound(), "%s fire sound registers with AudioManager" % label)
 			if stats.fire_sound != null and stats.fire_sound.stream != null:
 				_check(stats.fire_sound.stream.get_length() > 0.0, "%s fire stream has audible length" % label)
@@ -362,19 +365,36 @@ func _test_level_integration() -> void:
 
 	# Input path: fire event -> Player3D -> level -> weapon -> effects.
 	var pistol := player.get_weapon(0)
+	var muzzle_pos := player.get_muzzle_global_position(0)
+	var muzzle_marker := pistol.get_node_or_null("Muzzle") as Node3D
+	_check(muzzle_marker != null, "pistol exposes its Muzzle marker")
+	if muzzle_marker != null:
+		_check(muzzle_pos.distance_to(muzzle_marker.global_position) < 0.001,
+			"player muzzle position comes from the weapon marker")
+	_check(muzzle_pos.distance_to(player.camera.global_position) > 0.1,
+		"weapon muzzle is offset from the player camera center")
 	level.slime.get_node("HealthComponent").setup(100)
 	var slime_hp_before: int = level.slime.get_node("HealthComponent").current_health
 	_send_action(player, &"shoot")
 	_check(pistol.current_ammo == PISTOL_STATS.magazine_size - 1, "fire input consumes one pistol round")
 	_check(effect_log["count"] == 1, "pistol shot reports one tracer")
 	_check(get_tree().get_nodes_in_group(&"shot_tracer").size() == 1, "pistol shot creates a tracer node")
-	_check(not get_tree().get_nodes_in_group(&"muzzle_flash").is_empty(), "pistol shot creates a muzzle flash")
+	var flash_nodes := get_tree().get_nodes_in_group(&"muzzle_flash")
+	_check(not flash_nodes.is_empty(), "pistol shot creates a muzzle flash")
+	if not flash_nodes.is_empty():
+		var world_flash := flash_nodes[0] as Node3D
+		_check(world_flash != null and world_flash.global_position.distance_to(muzzle_pos) < 0.01,
+			"world muzzle flash spawns at the weapon muzzle")
 	_check(level.slime.get_node("HealthComponent").current_health == slime_hp_before,
 		"shooting away from the slime does not damage it")
 	var tracer_nodes := get_tree().get_nodes_in_group(&"shot_tracer")
 	if not tracer_nodes.is_empty():
 		_check(tracer_nodes[0] is ShotTracer and not (tracer_nodes[0] is CollisionObject3D),
 			"tracer has no physics body and cannot deal damage")
+		var tracer := tracer_nodes[0] as ShotTracer
+		if tracer != null:
+			_check(tracer.start_point.distance_to(muzzle_pos) < 0.01,
+				"tracer starts at the weapon muzzle instead of the camera center")
 	for tracer in tracer_nodes:
 		if is_instance_valid(tracer):
 			tracer.queue_free()
@@ -685,6 +705,30 @@ func _test_level_integration() -> void:
 	level._process_weapon_switch(1, 1)
 	_check(player.current_weapon_index == 1 and shotgun.current_ammo == 1,
 		"shotgun state persists across server-side switches")
+
+	# Death switches the local peer to an overhead spectator camera and back on respawn.
+	_reset_player_for_validation(player, level, max_hp, 0)
+	player.position = Vector3(0.0, 0.6, 0.0)
+	player.velocity = Vector3.ZERO
+	_check(level.spectator_camera != null, "level provides a spectator camera")
+	if level.spectator_camera != null:
+		_check(not level.spectator_camera.current, "spectator camera starts inactive")
+		_check(player.camera.current, "player camera starts active")
+		player.health.damage(max_hp)
+		_check(player.health.is_dead(), "lethal damage kills the local player")
+		_check(level.spectator_camera.current, "death activates the overhead spectator camera")
+		_check(not player.camera.current, "death deactivates the first-person camera")
+		_check(level.spectator_camera.global_position.y > 10.0,
+			"spectator camera is positioned above the level")
+		_check((-level.spectator_camera.global_basis.z).dot(Vector3.DOWN) > 0.9,
+			"spectator camera looks down at the players")
+		var respawned_dead := await _wait_until(
+			func() -> bool: return not player.health.is_dead(),
+			5.0
+		)
+		_check(respawned_dead, "dead player respawns after the spectator delay")
+		_check(player.camera.current, "respawn restores the first-person camera")
+		_check(not level.spectator_camera.current, "respawn deactivates the spectator camera")
 
 	# Restore the level state before leaving.
 	slime1.position = orig_slime_pos

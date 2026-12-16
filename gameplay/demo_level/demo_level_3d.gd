@@ -7,6 +7,10 @@ const PLAYER_SCENE: PackedScene = preload("res://entities/player/player_3d.tscn"
 const SHOT_TRACER_SCENE: PackedScene = preload("res://entities/projectiles/shot_tracer.tscn")
 const HITSCAN_COLLISION_MASK := 5
 const MUZZLE_FLASH_DURATION := 0.05
+const RESPAWN_DELAY := 3.0
+const SPECTATOR_CAMERA_POSITION := Vector3(0.0, 16.0, 0.0)
+const SPECTATOR_CAMERA_ROTATION_DEGREES := Vector3(-90.0, 0.0, 0.0)
+const SPECTATOR_CAMERA_FOV := 75.0
 
 ## One spawn point per peer, in join order, so players never spawn inside each other.
 const SPAWN_POINTS := [
@@ -18,11 +22,14 @@ const SPAWN_POINTS := [
 
 @onready var players_root: Node3D = $Players
 @onready var slime: Slime3D = $Slime
+@onready var spectator_camera: Camera3D = $SpectatorCamera
 
 var _session: GameSession
 var _total_coins := 0
 var _local_player: Player3D
 var _spawn_slots := {}
+var _pending_respawns := {}
+var _local_spectating := false
 var _random := RandomNumberGenerator.new()
 
 
@@ -34,6 +41,7 @@ func _ready() -> void:
 		_session = GameSession.new()
 		_session.reset(&"demo_3d", 3, [SPAWN_POINTS[0].x, SPAWN_POINTS[0].y, SPAWN_POINTS[0].z])
 
+	_setup_spectator_camera()
 	_setup_coins()
 
 	slime.touched_player.connect(_on_slime_touched)
@@ -168,9 +176,9 @@ func _process_fire_request(peer_id: int, weapon_index: int, direction: Vector3) 
 
 	broadcast_weapon_state(peer_id, weapon_index, weapon.get_state())
 	if multiplayer.has_multiplayer_peer():
-		_show_shot_effects.rpc(peer_id, weapon_index, shot_origin, tracer_ends)
+		_show_shot_effects.rpc(peer_id, weapon_index, tracer_ends)
 	else:
-		_show_shot_effects(peer_id, weapon_index, shot_origin, tracer_ends)
+		_show_shot_effects(peer_id, weapon_index, tracer_ends)
 
 
 func _process_reload_request(peer_id: int, weapon_index: int) -> void:
@@ -298,7 +306,6 @@ func _find_hurtbox(collider: Node) -> HurtboxComponent:
 func _show_shot_effects(
 	peer_id: int,
 	weapon_index: int,
-	shot_origin: Vector3,
 	tracer_ends: Array[Vector3]
 ) -> void:
 	var player := _get_player(peer_id)
@@ -307,15 +314,16 @@ func _show_shot_effects(
 	var weapon := player.get_weapon(weapon_index)
 	if weapon == null:
 		return
+	var muzzle_origin := player.get_muzzle_global_position(weapon_index)
 	weapon.show_muzzle_flash()
 	weapon.play_fire_sound()
-	_spawn_world_muzzle_flash(shot_origin)
+	_spawn_world_muzzle_flash(muzzle_origin)
 	for tracer_end in tracer_ends:
 		var tracer := SHOT_TRACER_SCENE.instantiate() as ShotTracer
 		if tracer == null:
 			push_error("Shot tracer scene must have a ShotTracer root.")
 			continue
-		tracer.setup(shot_origin, tracer_end)
+		tracer.setup(muzzle_origin, tracer_end)
 		add_child(tracer)
 	shot_effects_shown.emit(peer_id, weapon_index, tracer_ends.size())
 
@@ -334,6 +342,30 @@ func _spawn_world_muzzle_flash(origin: Vector3) -> void:
 	var tween := create_tween()
 	tween.tween_property(flash, "light_energy", 0.0, MUZZLE_FLASH_DURATION)
 	tween.tween_callback(flash.queue_free)
+
+
+# --- Spectator camera ---
+
+func _setup_spectator_camera() -> void:
+	spectator_camera.position = SPECTATOR_CAMERA_POSITION
+	spectator_camera.rotation_degrees = SPECTATOR_CAMERA_ROTATION_DEGREES
+	spectator_camera.fov = SPECTATOR_CAMERA_FOV
+	spectator_camera.current = false
+
+
+func _set_local_spectating(active: bool) -> void:
+	if _local_spectating == active:
+		return
+	if active and _local_player == null:
+		return
+	_local_spectating = active
+	if active:
+		_local_player.camera.current = false
+		spectator_camera.current = true
+	else:
+		spectator_camera.current = false
+		if _local_player != null:
+			_local_player.camera.current = true
 
 
 # --- Spawning ---
@@ -485,18 +517,17 @@ func _apply_player_damage(peer_id: int, damage: int) -> void:
 func _on_local_health_changed(current: int, maximum: int) -> void:
 	_session.set_health(current)
 	SignalBus.health_changed.emit(current, maximum)
+	_set_local_spectating(current <= 0)
 
 
 func _on_local_player_died() -> void:
 	if _local_player == null:
 		return
+	var peer_id := _local_player.get_multiplayer_authority()
 	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
 		request_player_respawn.rpc_id(1)
 		return
-	if multiplayer.has_multiplayer_peer():
-		_apply_player_respawn.rpc(_local_player.get_multiplayer_authority())
-		return
-	_apply_player_respawn(_local_player.get_multiplayer_authority())
+	_schedule_respawn(peer_id)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -507,7 +538,26 @@ func request_player_respawn() -> void:
 	var player := _get_player(peer_id)
 	if player == null or not player.health.is_dead():
 		return
-	_apply_player_respawn.rpc(peer_id)
+	_schedule_respawn(peer_id)
+
+
+func _schedule_respawn(peer_id: int) -> void:
+	if _pending_respawns.has(peer_id):
+		return
+	var player := _get_player(peer_id)
+	if player == null or not player.health.is_dead():
+		return
+	_pending_respawns[peer_id] = true
+	await get_tree().create_timer(RESPAWN_DELAY, false).timeout
+	_pending_respawns.erase(peer_id)
+	if not is_inside_tree():
+		return
+	if multiplayer.has_multiplayer_peer():
+		if not multiplayer.is_server():
+			return
+		_apply_player_respawn.rpc(peer_id)
+		return
+	_apply_player_respawn(peer_id)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -517,6 +567,7 @@ func _apply_player_respawn(peer_id: int) -> void:
 		return
 	var spawn := SPAWN_POINTS[0]
 	player.position = spawn
+	player.velocity = Vector3.ZERO
 	player.health.setup(player.health.max_health)
 	if player.is_multiplayer_authority():
 		_session.set_health(player.health.current_health)

@@ -46,3 +46,6 @@ surface_material_override/0 = SubResource("Material_stock")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0.23)
 mesh = SubResource("BoxMesh_stock")
 surface_material_override/0 = SubResource("Material_stock")
+
+[node name="Muzzle" type="Marker3D" parent="."]
+position = Vector3(0, 0.07, -0.81)

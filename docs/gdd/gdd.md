@@ -59,9 +59,9 @@ Up to 4 players cooperate in a closed 3D arena. Players experience the game in f
 
 - Weapons: Players start with a pistol. Shotgun and machine gun are unlocked individually per player by killing enemies.
 - Ammo: Infinite reserve ammo, but each weapon has its own magazine and must be reloaded separately. Magazines persist when switching weapons, and players can move while reloading.
-- Shooting: Host-authoritative hitscan shots are blocked by walls and never damage teammates.
+- Shooting: Host-authoritative hitscan shots are blocked by walls and never damage teammates. Tracers and muzzle flashes start at the weapon muzzle.
 - Health: Base 100 HP. Health only regenerates through upgrades or the between-wave upgrade menu (not automatic over time).
-- Death: A dead player respawns at the start of the next round with a penalty. If all players die at the same time, the match ends.
+- Death: While dead, the player watches the other players from an overhead camera above the level and respawns after a short delay (currently 3 seconds). If all players die at the same time, the match ends.
 - Upgrades: Between waves, 3 randomized upgrade options appear; each player picks 1. Each upgrade has a cap (maximum times it can be taken).
 - Score: Points are awarded for damage dealt to enemies, not for kill count.
 - Enemy scaling: +10% enemy count and +10% enemy HP for each additional player beyond the first.

@@ -2,6 +2,8 @@ class_name ShotTracer
 extends MeshInstance3D
 
 var _remaining_lifetime := 0.08
+var start_point := Vector3.ZERO
+var end_point := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -9,6 +11,8 @@ func _ready() -> void:
 
 
 func setup(start_position: Vector3, end_position: Vector3) -> void:
+	start_point = start_position
+	end_point = end_position
 	var tracer_mesh := ImmediateMesh.new()
 	var tracer_material := StandardMaterial3D.new()
 	tracer_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
