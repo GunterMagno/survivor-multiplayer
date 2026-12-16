@@ -4,6 +4,10 @@ extends MeshInstance3D
 var _remaining_lifetime := 0.08
 
 
+func _ready() -> void:
+	add_to_group(&"shot_tracer")
+
+
 func setup(start_position: Vector3, end_position: Vector3) -> void:
 	var tracer_mesh := ImmediateMesh.new()
 	var tracer_material := StandardMaterial3D.new()

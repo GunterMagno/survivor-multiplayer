@@ -2,11 +2,22 @@
 
 [ext_resource type="Script" uid="uid://hah6453uagbk" path="res://shared/resources/weapon_stats.gd" id="1_stats"]
 [ext_resource type="PackedScene" path="res://entities/weapons/shotgun.tscn" id="2_scene"]
+[ext_resource type="Script" uid="uid://r1shvbt3djva" path="res://core/audio/audio_event.gd" id="3_event"]
+[ext_resource type="AudioStream" uid="uid://hddvnrpafjiq" path="res://shared/assets/audio/sfx/shotgun_fire.wav" id="4_fire"]
+
+[sub_resource type="Resource" id="Resource_fire_sound"]
+script = ExtResource("3_event")
+id = &"shotgun_fire"
+stream = ExtResource("4_fire")
+volume_db = -2.0
+pitch_jitter = 0.05
 
 [resource]
 script = ExtResource("1_stats")
 display_name = "Shotgun"
 weapon_scene = ExtResource("2_scene")
+fire_sound = SubResource("Resource_fire_sound")
+damage = 1
 magazine_size = 6
 reload_time = 2.2
 fire_rate = 1.0

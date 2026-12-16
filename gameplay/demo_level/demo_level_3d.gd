@@ -1,9 +1,12 @@
 class_name DemoLevel3D
 extends Node3D
 
+signal shot_effects_shown(peer_id: int, weapon_index: int, tracer_count: int)
+
 const PLAYER_SCENE: PackedScene = preload("res://entities/player/player_3d.tscn")
 const SHOT_TRACER_SCENE: PackedScene = preload("res://entities/projectiles/shot_tracer.tscn")
 const HITSCAN_COLLISION_MASK := 5
+const MUZZLE_FLASH_DURATION := 0.05
 
 ## One spawn point per peer, in join order, so players never spawn inside each other.
 const SPAWN_POINTS := [
@@ -38,10 +41,17 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 
+	if not multiplayer.has_multiplayer_peer():
+		_spawn_initial_players()
+		_emit_state()
+		return
+
 	# Give connected peers a frame to register so get_peers() is complete.
 	await get_tree().create_timer(0.5).timeout
 	_spawn_initial_players()
 	_emit_state()
+
+
 func _exit_tree() -> void:
 	GameManager.unregister_gameplay_controller(self)
 
@@ -55,7 +65,7 @@ func get_player_position_array() -> Array:
 # --- Weapons ---
 
 func submit_fire_request(weapon_index: int, direction: Vector3) -> void:
-	if not _can_accept_weapon_actions():
+	if not _can_issue_weapon_action():
 		return
 	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
 		request_fire.rpc_id(1, weapon_index, direction)
@@ -71,7 +81,7 @@ func request_fire(weapon_index: int, direction: Vector3) -> void:
 
 
 func submit_reload_request(weapon_index: int) -> void:
-	if not _can_accept_weapon_actions():
+	if not _can_issue_weapon_action():
 		return
 	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
 		request_reload.rpc_id(1, weapon_index)
@@ -87,7 +97,7 @@ func request_reload(weapon_index: int) -> void:
 
 
 func submit_weapon_switch(weapon_index: int) -> void:
-	if not _can_accept_weapon_actions():
+	if not _can_issue_weapon_action():
 		return
 	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
 		request_weapon_switch.rpc_id(1, weapon_index)
@@ -188,11 +198,17 @@ func _process_weapon_switch(peer_id: int, weapon_index: int) -> void:
 	player.select_weapon(weapon_index)
 
 
+func _can_issue_weapon_action() -> bool:
+	return (
+		not get_tree().paused
+		and GameManager.current_state == GameManager.GameState.PLAYING
+	)
+
+
 func _can_accept_weapon_actions() -> bool:
 	return (
 		(not multiplayer.has_multiplayer_peer() or multiplayer.is_server())
-		and not get_tree().paused
-		and GameManager.current_state == GameManager.GameState.PLAYING
+		and _can_issue_weapon_action()
 	)
 
 
@@ -265,6 +281,7 @@ func _apply_hitscan(
 		if not excluded.has(hit_rid):
 			excluded.append(hit_rid)
 		ray_origin = impact_position + direction * 0.01
+	return end_position
 
 
 func _find_hurtbox(collider: Node) -> HurtboxComponent:
@@ -292,6 +309,7 @@ func _show_shot_effects(
 		return
 	weapon.show_muzzle_flash()
 	weapon.play_fire_sound()
+	_spawn_world_muzzle_flash(shot_origin)
 	for tracer_end in tracer_ends:
 		var tracer := SHOT_TRACER_SCENE.instantiate() as ShotTracer
 		if tracer == null:
@@ -299,6 +317,23 @@ func _show_shot_effects(
 			continue
 		tracer.setup(shot_origin, tracer_end)
 		add_child(tracer)
+	shot_effects_shown.emit(peer_id, weapon_index, tracer_ends.size())
+
+
+## World-space flash so other peers also see where the shot came from; the
+## per-weapon flash only lights the local first-person view model.
+func _spawn_world_muzzle_flash(origin: Vector3) -> void:
+	var flash := OmniLight3D.new()
+	flash.name = "MuzzleFlash"
+	flash.add_to_group(&"muzzle_flash")
+	flash.light_color = Color(1.0, 0.68, 0.24)
+	flash.light_energy = 2.0
+	flash.omni_range = 2.5
+	add_child(flash)
+	flash.global_position = origin
+	var tween := create_tween()
+	tween.tween_property(flash, "light_energy", 0.0, MUZZLE_FLASH_DURATION)
+	tween.tween_callback(flash.queue_free)
 
 
 # --- Spawning ---

@@ -1,6 +1,6 @@
 # TODO — Completar armas y disparo (issue #8)
 
-**Estado:** implementación parcial en el árbol de trabajo; todavía no está validada ni lista para dar por cerrada.
+**Estado:** implementación completada y validada localmente (tests headless de un peer y harness ENet de dos peers). Pendiente únicamente la prueba manual con dos cuentas de Steam reales.
 
 ## Contexto y alcance
 
@@ -23,32 +23,40 @@ El HUD de munición puede quedar para después; no es requisito para esta entreg
 - `shared/components/hurtbox_component.gd`: `apply_hit` ahora es RPC de autoridad.
 - `project.godot`: añadidas acciones `shoot`, `reload`, `weapon_1..3` para ratón/teclado y mando.
 - `entities/projectiles/shot_tracer.gd` y `.tscn`: efecto visual de hitscan. Se retiraron `bullet.gd`/`.tscn`; el disparo ya no debe depender de una bala física móvil.
-- Existe un primer harness en `tests/test_runner.gd` y `tests/test_runner.tscn`, pero **no se ha conseguido una ejecución de pruebas fiable**.
+- `tests/test_runner.gd` / `tests/test_runner.tscn`: harness headless con esperas fiables, resumen y exit code real; cubre input map, arma, stats/audio, loadout, movimiento recargando, hitscan, penetración, autoridad y RPC de servidor.
+- `tests/network_harness.gd` / `.tscn` + `tests/network_runner.gd`: harness ENet de dos procesos (host/cliente) para validar RPC, sincronización de cargador/recarga/cambio, daño/efectos replicados y muerte/respawn.
 
 ## Pendiente — orden recomendado
 
-- [ ] **Revisar el diff completo antes de seguir.** El worktree ya tenía cambios previos del usuario y de tareas anteriores; no revertirlos ni limpiar archivos ajenos. Mantener la eliminación de `entities/weapons/weapon.tscn` y el cambio externo de `EntityStats.move_speed`.
-- [ ] **Compilar/validar scripts y escenas en Godot** y corregir todos los errores. Revisar especialmente `Vector3.is_finite`, `Basis.looking_at`, llamadas RPC, arrays tipados, la propiedad `current_weapon_index`, enum `GameManager.GameState` y la sintaxis de eventos InputMap.
-- [ ] **Arreglar el harness de pruebas.** Debe esperar de forma fiable a cadencia/recarga, imprimir un resultado inequívoco y devolver fallo real si una aserción falla. Añadir los casos de persistencia del loadout y autoridad/daño en los tres seams acordados; no considerar verdes los tests por un proceso que termina con exit code 0 sin ejecutar las aserciones.
-- [ ] **Validar munición/cadencia/recarga:** el primer disparo consume una bala; no se dispara durante el cooldown, con cargador vacío o recargando; al terminar se llena el cargador sin reserva limitada. El jugador puede seguir moviéndose durante la recarga.
-- [ ] **Validar cambio de arma:** cada instancia conserva su cargador y estado de recarga al cambiar a otra y volver; solo se muestra la seleccionada. Confirmar las tres escenas/estadísticas y teclas 1/2/3 más los botones de mando.
-- [ ] **Validar el hitscan:** la consulta incluye mundo y enemigos, excluye jugadores; la primera pared/obstáculo bloquea; no hay daño a compañeros; daño de enemigos se aplica una sola vez por impacto y se replica desde host. Comprobar dispersión, alcance y pellets de escopeta.
-- [ ] **Validar seguridad de RPC en dos peers:** rechazar emisor sin jugador propio, slot no equipado, jugador muerto, partida pausada/fuera de estado `PLAYING`, cargador vacío y cooldown activo. Comprobar sincronía del cargador/recarga y muerte/respawn.
-- [ ] **Penetración:** probar que el valor 0 para en el primer enemigo y que N permite atravesar exactamente N cuerpos, pero nunca paredes. Asegurarse de que la mejora futura modifica el valor en el servidor.
-- [ ] **Completar audio:** los `.tres` actuales no asignan `fire_sound`; el código usa `AudioEvent`/`AudioManager`, pero no se oye disparo hasta asignar un evento con un sonido válido. No reutilizar `hurt.wav` como sonido de arma solo para aparentar cumplimiento.
-- [ ] **Comprobar efectos:** el tracer visible y el muzzle flash se ven localmente y en peers; no deben causar daño por sí mismos. HUD opcional: conectar `ammo_changed`/`reload_started` si se decide incluirlo.
-- [ ] Actualizar la documentación/GDD solo donde falten controles, cargador, recarga y comportamiento ya verificado; revisar los cambios existentes en `docs/gdd/gdd.md` y `docs/one-page-gdd.md` en vez de sobrescribirlos.
-- [ ] Ejecutar `git diff --check` y revisar el diff final.
+- [x] **Revisar el diff completo antes de seguir.** El worktree ya tenía cambios previos del usuario y de tareas anteriores; no revertirlos ni limpiar archivos ajenos. Mantener la eliminación de `entities/weapons/weapon.tscn` y el cambio externo de `EntityStats.move_speed`.
+- [x] **Compilar/validar scripts y escenas en Godot** y corregir todos los errores. Revisar especialmente `Vector3.is_finite`, `Basis.looking_at`, llamadas RPC, arrays tipados, la propiedad `current_weapon_index`, enum `GameManager.GameState` y la sintaxis de eventos InputMap.
+- [x] **Arreglar el harness de pruebas.** Debe esperar de forma fiable a cadencia/recarga, imprimir un resultado inequívoco y devolver fallo real si una aserción falla. Añadir los casos de persistencia del loadout y autoridad/daño en los tres seams acordados; no considerar verdes los tests por un proceso que termina con exit code 0 sin ejecutar las aserciones.
+- [x] **Validar munición/cadencia/recarga:** el primer disparo consume una bala; no se dispara durante el cooldown, con cargador vacío o recargando; al terminar se llena el cargador sin reserva limitada. El jugador puede seguir moviéndose durante la recarga.
+- [x] **Validar cambio de arma:** cada instancia conserva su cargador y estado de recarga al cambiar a otra y volver; solo se muestra la seleccionada. Confirmar las tres escenas/estadísticas y teclas 1/2/3 más los botones de mando.
+- [x] **Validar el hitscan:** la consulta incluye mundo y enemigos, excluye jugadores; la primera pared/obstáculo bloquea; no hay daño a compañeros; daño de enemigos se aplica una sola vez por impacto y se replica desde host. Comprobar dispersión, alcance y pellets de escopeta.
+- [x] **Validar seguridad de RPC en dos peers:** rechazar emisor sin jugador propio, slot no equipado, jugador muerto, partida pausada/fuera de estado `PLAYING`, cargador vacío y cooldown activo. Comprobar sincronía del cargador/recarga y muerte/respawn.
+- [x] **Penetración:** probar que el valor 0 para en el primer enemigo y que N permite atravesar exactamente N cuerpos, pero nunca paredes. Asegurarse de que la mejora futura modifica el valor en el servidor.
+- [x] **Completar audio:** los `.tres` actuales no asignan `fire_sound`; el código usa `AudioEvent`/`AudioManager`, pero no se oye disparo hasta asignar un evento con un sonido válido. No reutilizar `hurt.wav` como sonido de arma solo para aparentar cumplimiento.
+- [x] **Comprobar efectos:** el tracer visible y el muzzle flash se ven localmente y en peers; no deben causar daño por sí mismos. HUD opcional: conectar `ammo_changed`/`reload_started` si se decide incluirlo.
+- [x] Actualizar la documentación/GDD solo donde falten controles, cargador, recarga y comportamiento ya verificado; revisar los cambios existentes en `docs/gdd/gdd.md` y `docs/one-page-gdd.md` en vez de sobrescribirlos.
+- [x] Ejecutar `git diff --check` y revisar el diff final.
 
-## Bloqueo de pruebas observado
+## Bloqueo de pruebas (resuelto)
 
-Se localizó esta instalación de Godot 4.8:
+La instalación de Godot 4.8 Steam funciona en headless; el fallo real era una caché obsoleta de clases globales en `.godot/global_script_class_cache.cfg` (faltaban `WeaponStats`, `Weapon` y `ShotTracer`). Se refresca con:
 
 ```powershell
-& 'C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe' --headless --path . --scene res://tests/test_runner.tscn
+& 'C:\Program Files (x86)\Steam\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe' --headless --path . --import
 ```
 
-La ejecución headless falla al cargar GodotSteam: `libgodotsteam.windows.template_debug.x86_64.dll` está presente, pero devuelve **Error 127**. Después `NetworkManager` no puede resolver `SteamMultiplayerPeer`/`Steam`. Además, el harness actual no produjo un resumen fiable de pruebas. Resolver primero el entorno de ejecución o ejecutar las pruebas desde una configuración compatible; no tocar el plugin/GDExtension como workaround sin confirmar la causa.
+No es necesario tocar el plugin/GDExtension de GodotSteam.
+
+## Validación ejecutada (local, Windows, Godot 4.8 Steam)
+
+- `--headless --path . --import` → exit 0, sin errores.
+- `--headless --path . --scene res://tests/test_runner.tscn` → exit 0, `436 assertion(s), 0 failure(s)`.
+- Harness ENet de dos procesos (host + cliente, `res://tests/network_harness.tscn -- --role=host|client`): host exit 0 (`56 assertions, 0 failures`), cliente exit 0 (`32 assertions, 0 failures`).
+- Pendiente: prueba manual de extremo a extremo con dos cuentas de Steam distintas y lobby real.
 
 ## Precauciones de continuidad
 

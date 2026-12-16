@@ -29,7 +29,8 @@ Quick pitch document for the survivor multiplayer project.
 - First-person view with 3D characters and enemies
 - Wave-based survival with scaling difficulty (+10% enemies and +10% HP per extra player)
 - Three randomized upgrade options between waves; each upgrade has a cap
-- Weapons: pistol, shotgun, and machine gun unlocked by individual kill counts
+- Weapons: pistol, shotgun, and machine gun unlocked by individual kill counts, each with its own magazine and infinite reserve ammo
+- Host-authoritative hitscan shooting: walls block shots and teammates cannot be hit
 - Score based on damage dealt to enemies, not kill count
 - Local records with post-match summary and historical leaderboard
 

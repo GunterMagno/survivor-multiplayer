@@ -79,6 +79,10 @@ func get_current_weapon() -> Weapon:
 	return get_weapon(_weapon_index)
 
 
+func get_weapon_count() -> int:
+	return _weapons.size()
+
+
 func get_weapon(index: int) -> Weapon:
 	if index < 0 or index >= _weapons.size():
 		return null
@@ -107,6 +111,10 @@ func _setup_authority() -> void:
 	set_process(is_local == false)
 	if is_local:
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	else:
+		# Start interpolation from the spawn point instead of the world origin.
+		_remote_position = position
+		_remote_yaw = rotation.y
 
 
 func _physics_process(delta: float) -> void:
@@ -197,6 +205,7 @@ func _can_use_weapons() -> bool:
 	return (
 		not DebugConsole.visible
 		and not get_tree().paused
+		and not health.is_dead()
 		and GameManager.current_state == GameManager.GameState.PLAYING
 	)
 
