@@ -2,6 +2,8 @@ class_name DemoLevel3D
 extends Node3D
 
 const PLAYER_SCENE: PackedScene = preload("res://entities/player/player_3d.tscn")
+const SHOT_TRACER_SCENE: PackedScene = preload("res://entities/projectiles/shot_tracer.tscn")
+const HITSCAN_COLLISION_MASK := 5
 
 ## One spawn point per peer, in join order, so players never spawn inside each other.
 const SPAWN_POINTS := [
@@ -18,9 +20,11 @@ var _session: GameSession
 var _total_coins := 0
 var _local_player: Player3D
 var _spawn_slots := {}
+var _random := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	_random.randomize()
 	GameManager.register_gameplay_controller(self)
 	_session = GameManager.get_session()
 	if _session == null:
@@ -46,6 +50,255 @@ func get_player_position_array() -> Array:
 	if _local_player == null:
 		return []
 	return _local_player.get_player_position_array()
+
+
+# --- Weapons ---
+
+func submit_fire_request(weapon_index: int, direction: Vector3) -> void:
+	if not _can_accept_weapon_actions():
+		return
+	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+		request_fire.rpc_id(1, weapon_index, direction)
+		return
+	_process_fire_request(multiplayer.get_unique_id(), weapon_index, direction)
+
+
+@rpc("any_peer", "call_remote", "unreliable")
+func request_fire(weapon_index: int, direction: Vector3) -> void:
+	if not multiplayer.is_server():
+		return
+	_process_fire_request(multiplayer.get_remote_sender_id(), weapon_index, direction)
+
+
+func submit_reload_request(weapon_index: int) -> void:
+	if not _can_accept_weapon_actions():
+		return
+	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+		request_reload.rpc_id(1, weapon_index)
+		return
+	_process_reload_request(multiplayer.get_unique_id(), weapon_index)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_reload(weapon_index: int) -> void:
+	if not multiplayer.is_server():
+		return
+	_process_reload_request(multiplayer.get_remote_sender_id(), weapon_index)
+
+
+func submit_weapon_switch(weapon_index: int) -> void:
+	if not _can_accept_weapon_actions():
+		return
+	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+		request_weapon_switch.rpc_id(1, weapon_index)
+		return
+	_process_weapon_switch(multiplayer.get_unique_id(), weapon_index)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_weapon_switch(weapon_index: int) -> void:
+	if not multiplayer.is_server():
+		return
+	_process_weapon_switch(multiplayer.get_remote_sender_id(), weapon_index)
+
+
+func broadcast_weapon_state(peer_id: int, weapon_index: int, state: Dictionary) -> void:
+	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+		_sync_weapon_state.rpc(peer_id, weapon_index, state)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_weapon_state(peer_id: int, weapon_index: int, state: Dictionary) -> void:
+	var player := _get_player(peer_id)
+	if player == null or not player.is_multiplayer_authority():
+		return
+	player.apply_weapon_state(weapon_index, state)
+
+
+func _process_fire_request(peer_id: int, weapon_index: int, direction: Vector3) -> void:
+	if not _can_accept_weapon_actions() or not direction.is_finite() or direction.is_zero_approx():
+		return
+
+	var player := _get_player(peer_id)
+	if (
+		player == null
+		or player.health.is_dead()
+		or player.current_weapon_index != weapon_index
+	):
+		return
+
+	var weapon := player.get_weapon(weapon_index)
+	if weapon == null or weapon.stats == null:
+		return
+	var stats := weapon.stats
+	if stats.damage <= 0 or stats.range <= 0.0 or stats.pellet_count <= 0:
+		push_error("WeaponStats '%s' has invalid hitscan values." % stats.display_name)
+		return
+
+	var shot_direction := direction.normalized()
+	if shot_direction.dot(-player.global_basis.z) < -0.1:
+		return
+	if not weapon.try_fire():
+		return
+
+	var shot_origin := player.camera.global_position
+	var tracer_ends: Array[Vector3] = []
+	for _pellet in range(stats.pellet_count):
+		var pellet_direction := _spread_direction(shot_direction, stats.spread_degrees)
+		tracer_ends.append(
+			_apply_hitscan(
+				player,
+				shot_origin,
+				pellet_direction,
+				stats.range,
+				stats.damage,
+				player.penetration
+			)
+		)
+
+	broadcast_weapon_state(peer_id, weapon_index, weapon.get_state())
+	if multiplayer.has_multiplayer_peer():
+		_show_shot_effects.rpc(peer_id, weapon_index, shot_origin, tracer_ends)
+	else:
+		_show_shot_effects(peer_id, weapon_index, shot_origin, tracer_ends)
+
+
+func _process_reload_request(peer_id: int, weapon_index: int) -> void:
+	if not _can_accept_weapon_actions():
+		return
+	var player := _get_player(peer_id)
+	if (
+		player == null
+		or player.health.is_dead()
+		or player.current_weapon_index != weapon_index
+	):
+		return
+
+	var weapon := player.get_weapon(weapon_index)
+	if weapon != null and weapon.try_reload():
+		broadcast_weapon_state(peer_id, weapon_index, weapon.get_state())
+
+
+func _process_weapon_switch(peer_id: int, weapon_index: int) -> void:
+	if not _can_accept_weapon_actions():
+		return
+	var player := _get_player(peer_id)
+	if player == null or player.health.is_dead():
+		return
+	player.select_weapon(weapon_index)
+
+
+func _can_accept_weapon_actions() -> bool:
+	return (
+		(not multiplayer.has_multiplayer_peer() or multiplayer.is_server())
+		and not get_tree().paused
+		and GameManager.current_state == GameManager.GameState.PLAYING
+	)
+
+
+func _get_player(peer_id: int) -> Player3D:
+	if peer_id <= 0:
+		return null
+	var player := players_root.get_node_or_null("Player_%d" % peer_id) as Player3D
+	if player == null or player.get_multiplayer_authority() != peer_id:
+		return null
+	return player
+
+
+func _spread_direction(direction: Vector3, spread_degrees: float) -> Vector3:
+	if spread_degrees <= 0.0:
+		return direction
+	var up := Vector3.UP if absf(direction.dot(Vector3.UP)) < 0.98 else Vector3.FORWARD
+	var basis := Basis.looking_at(direction, up)
+	var spread := deg_to_rad(spread_degrees)
+	var local_direction := Vector3(
+		_random.randf_range(-spread, spread),
+		_random.randf_range(-spread, spread),
+		-1.0
+	)
+	return (basis * local_direction).normalized()
+
+
+func _apply_hitscan(
+	player: Player3D,
+	origin: Vector3,
+	direction: Vector3,
+	max_range: float,
+	damage: int,
+	penetration: int
+) -> Vector3:
+	var end_position := origin + direction * max_range
+	var ray_origin := origin
+	var remaining_penetrations := maxi(0, penetration)
+	var excluded: Array[RID] = [player.get_rid()]
+
+	while true:
+		var query := PhysicsRayQueryParameters3D.create(
+			ray_origin,
+			end_position,
+			HITSCAN_COLLISION_MASK,
+			excluded
+		)
+		query.collide_with_areas = true
+		query.collide_with_bodies = true
+		var result := get_world_3d().direct_space_state.intersect_ray(query)
+		if result.is_empty():
+			return end_position
+
+		var impact_position: Vector3 = result["position"]
+		var collider := result.get("collider") as Node
+		if collider == null:
+			return impact_position
+		var hurtbox := _find_hurtbox(collider)
+		if hurtbox == null:
+			return impact_position
+
+		if multiplayer.has_multiplayer_peer():
+			hurtbox.apply_hit.rpc(damage)
+		else:
+			hurtbox.apply_hit(damage)
+		if remaining_penetrations <= 0:
+			return impact_position
+
+		remaining_penetrations -= 1
+		var hit_rid: RID = result["rid"]
+		if not excluded.has(hit_rid):
+			excluded.append(hit_rid)
+		ray_origin = impact_position + direction * 0.01
+
+
+func _find_hurtbox(collider: Node) -> HurtboxComponent:
+	var current: Node = collider
+	while current != null:
+		var hurtbox := current.get_node_or_null("HurtboxComponent") as HurtboxComponent
+		if hurtbox != null:
+			return hurtbox
+		current = current.get_parent()
+	return null
+
+
+@rpc("authority", "call_local", "unreliable")
+func _show_shot_effects(
+	peer_id: int,
+	weapon_index: int,
+	shot_origin: Vector3,
+	tracer_ends: Array[Vector3]
+) -> void:
+	var player := _get_player(peer_id)
+	if player == null:
+		return
+	var weapon := player.get_weapon(weapon_index)
+	if weapon == null:
+		return
+	weapon.show_muzzle_flash()
+	weapon.play_fire_sound()
+	for tracer_end in tracer_ends:
+		var tracer := SHOT_TRACER_SCENE.instantiate() as ShotTracer
+		if tracer == null:
+			push_error("Shot tracer scene must have a ShotTracer root.")
+			continue
+		tracer.setup(shot_origin, tracer_end)
+		add_child(tracer)
 
 
 # --- Spawning ---
@@ -172,9 +425,23 @@ func _apply_coin(coin_id: StringName) -> void:
 
 func _on_slime_touched(body: Node, damage: int) -> void:
 	var player := body as Player3D
-	if player == null or not player.is_multiplayer_authority():
+	if player == null:
 		return
 	if GameManager.god_mode:
+		return
+	if multiplayer.has_multiplayer_peer():
+		if not multiplayer.is_server():
+			return
+		_apply_player_damage.rpc(player.get_multiplayer_authority(), damage)
+	else:
+		player.health.damage(damage)
+		AudioManager.play(&"hurt")
+
+
+@rpc("authority", "call_local", "reliable")
+func _apply_player_damage(peer_id: int, damage: int) -> void:
+	var player := _get_player(peer_id)
+	if player == null:
 		return
 	player.health.damage(damage)
 	AudioManager.play(&"hurt")
@@ -188,13 +455,39 @@ func _on_local_health_changed(current: int, maximum: int) -> void:
 func _on_local_player_died() -> void:
 	if _local_player == null:
 		return
+	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+		request_player_respawn.rpc_id(1)
+		return
+	if multiplayer.has_multiplayer_peer():
+		_apply_player_respawn.rpc(_local_player.get_multiplayer_authority())
+		return
+	_apply_player_respawn(_local_player.get_multiplayer_authority())
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func request_player_respawn() -> void:
+	if not multiplayer.is_server():
+		return
+	var peer_id := multiplayer.get_remote_sender_id()
+	var player := _get_player(peer_id)
+	if player == null or not player.health.is_dead():
+		return
+	_apply_player_respawn.rpc(peer_id)
+
+
+@rpc("authority", "call_local", "reliable")
+func _apply_player_respawn(peer_id: int) -> void:
+	var player := _get_player(peer_id)
+	if player == null:
+		return
 	var spawn := SPAWN_POINTS[0]
-	_local_player.position = spawn
-	_local_player.health.setup(_session.max_health)
-	_session.set_health(_local_player.health.current_health)
-	_session.player_position = [spawn.x, spawn.y, spawn.z]
-	SignalBus.toast_requested.emit("You died. Respawning...", 2)
-	_emit_state()
+	player.position = spawn
+	player.health.setup(player.health.max_health)
+	if player.is_multiplayer_authority():
+		_session.set_health(player.health.current_health)
+		_session.player_position = [spawn.x, spawn.y, spawn.z]
+		SignalBus.toast_requested.emit("You died. Respawning...", 2)
+		_emit_state()
 
 
 func _emit_state() -> void:

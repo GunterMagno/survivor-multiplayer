@@ -303,6 +303,37 @@ debug_console={
 "script": null
 )]
 }
+shoot={
+"deadzone": 0.2,
+"events": [Object(InputEventMouseButton, "button_index": 1), Object(InputEventJoypadMotion,
+"axis": 5,
+"axis_value": 1.0
+)]
+}
+reload={
+"deadzone": 0.5,
+"events": [Object(InputEventKey, "physical_keycode": 82), Object(InputEventJoypadButton,
+"button_index": 2
+)]
+}
+weapon_1={
+"deadzone": 0.5,
+"events": [Object(InputEventKey, "physical_keycode": 49), Object(InputEventJoypadButton,
+"button_index": 13
+)]
+}
+weapon_2={
+"deadzone": 0.5,
+"events": [Object(InputEventKey, "physical_keycode": 50), Object(InputEventJoypadButton,
+"button_index": 11
+)]
+}
+weapon_3={
+"deadzone": 0.5,
+"events": [Object(InputEventKey, "physical_keycode": 51), Object(InputEventJoypadButton,
+"button_index": 14
+)]
+}
 
 [layer_names]
 

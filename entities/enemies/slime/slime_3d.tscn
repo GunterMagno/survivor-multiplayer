@@ -1,7 +1,9 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://entities/enemies/slime/slime_3d.gd" id="1_slime"]
 [ext_resource type="Resource" path="res://data/entities/slime_stats.tres" id="2_stats"]
+[ext_resource type="Script" path="res://shared/components/health_component.gd" id="3_health"]
+[ext_resource type="Script" path="res://shared/components/hurtbox_component.gd" id="4_hurtbox"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_slime"]
 radius = 0.5
@@ -25,3 +27,10 @@ material_override = SubResource("Material_slime")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("SphereShape3D_slime")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("3_health")
+
+[node name="HurtboxComponent" type="Node" parent="."]
+script = ExtResource("4_hurtbox")
+health_component_path = NodePath("../HealthComponent")

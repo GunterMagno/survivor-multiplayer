@@ -1,0 +1,55 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" uid="uid://bspug1iu5f1ff" path="res://entities/weapons/weapon.gd" id="1_weapon"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_receiver"]
+size = Vector3(0.17, 0.16, 0.32)
+
+[sub_resource type="BoxMesh" id="BoxMesh_stock"]
+size = Vector3(0.15, 0.12, 0.23)
+
+[sub_resource type="BoxMesh" id="BoxMesh_grip"]
+size = Vector3(0.1, 0.15, 0.12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_magazine"]
+size = Vector3(0.09, 0.18, 0.12)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_barrel"]
+height = 0.42
+radial_segments = 8
+
+[sub_resource type="StandardMaterial3D" id="Material_metal"]
+albedo_color = Color(0.11, 0.14, 0.17, 1)
+metallic = 0.72
+
+[sub_resource type="StandardMaterial3D" id="Material_polymer"]
+albedo_color = Color(0.07, 0.08, 0.09, 1)
+
+[node name="MachineGun" type="Node3D"]
+script = ExtResource("1_weapon")
+
+[node name="Receiver" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.04, -0.07)
+mesh = SubResource("BoxMesh_receiver")
+surface_material_override/0 = SubResource("Material_metal")
+
+[node name="Barrel" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.055, -0.43)
+rotation = Vector3(1.5708, 0, 0)
+mesh = SubResource("CylinderMesh_barrel")
+surface_material_override/0 = SubResource("Material_metal")
+
+[node name="Stock" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.045, 0.2)
+mesh = SubResource("BoxMesh_stock")
+surface_material_override/0 = SubResource("Material_polymer")
+
+[node name="Grip" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.105, 0.045)
+mesh = SubResource("BoxMesh_grip")
+surface_material_override/0 = SubResource("Material_polymer")
+
+[node name="Magazine" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.13, -0.085)
+mesh = SubResource("BoxMesh_magazine")
+surface_material_override/0 = SubResource("Material_metal")

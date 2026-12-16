@@ -1,0 +1,40 @@
+[gd_scene format=3 uid="uid://wfnsc374cdao"]
+
+[ext_resource type="Script" uid="uid://bspug1iu5f1ff" path="res://entities/weapons/weapon.gd" id="1_weapon"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_slide"]
+size = Vector3(0.14, 0.1, 0.34)
+
+[sub_resource type="StandardMaterial3D" id="Material_metal"]
+albedo_color = Color(0.16, 0.19, 0.23, 1)
+metallic = 0.65
+
+[sub_resource type="BoxMesh" id="BoxMesh_grip"]
+size = Vector3(0.1, 0.19, 0.12)
+
+[sub_resource type="StandardMaterial3D" id="Material_grip"]
+albedo_color = Color(0.055, 0.06, 0.07, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_barrel"]
+top_radius = 0.2
+bottom_radius = 0.2
+height = 0.22
+radial_segments = 8
+
+[node name="Pistol" type="Node3D" unique_id=1945694824]
+script = ExtResource("1_weapon")
+
+[node name="Slide" type="MeshInstance3D" parent="." unique_id=1382543589]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.055, -0.1)
+mesh = SubResource("BoxMesh_slide")
+surface_material_override/0 = SubResource("Material_metal")
+
+[node name="Grip" type="MeshInstance3D" parent="." unique_id=236848896]
+transform = Transform3D(1, 0, 0, 0, 0.9838437, -0.17902958, 0, 0.17902958, 0.9838437, 0, -0.09, -0.09844137)
+mesh = SubResource("BoxMesh_grip")
+surface_material_override/0 = SubResource("Material_grip")
+
+[node name="Barrel" type="MeshInstance3D" parent="." unique_id=232175346]
+transform = Transform3D(1, 0, 0, 0, -3.6199901e-06, -1, 0, 1, -3.6199901e-06, 0, 0.055, -0.35)
+mesh = SubResource("CylinderMesh_barrel")
+surface_material_override/0 = SubResource("Material_metal")

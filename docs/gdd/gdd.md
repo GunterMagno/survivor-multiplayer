@@ -49,9 +49,9 @@ Up to 4 players cooperate in a closed 3D arena. Players experience the game in f
 | Action | Input | Description |
 |--------|-------|-------------|
 | Move | WASD / Left stick | Move the player |
-| Aim / Shoot | Mouse / Right stick + trigger | Aim and fire weapon |
+| Aim / Shoot | Mouse (left button; hold to fire) / Right stick + trigger | Aim and fire weapon |
 | Reload | R / Controller button | Reload current weapon |
-| Switch weapon | Number keys / D-pad | Switch between unlocked weapons |
+| Switch weapon | 1 / 2 / 3 / D-pad | Switch between weapons |
 | Scoreboard | TAB | Show match statistics |
 | Pause | P / Start | Pause game |
 

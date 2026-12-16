@@ -1,0 +1,48 @@
+[gd_scene format=3 uid="uid://cjluajk3sq3cs"]
+
+[ext_resource type="Script" uid="uid://bspug1iu5f1ff" path="res://entities/weapons/weapon.gd" id="1_weapon"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_receiver"]
+size = Vector3(0.16, 0.15, 0.34)
+
+[sub_resource type="StandardMaterial3D" id="Material_metal"]
+albedo_color = Color(0.13, 0.15, 0.17, 1)
+metallic = 0.72
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_barrel"]
+top_radius = 0.1
+bottom_radius = 0.2
+height = 0.68
+radial_segments = 10
+
+[sub_resource type="BoxMesh" id="BoxMesh_pump"]
+size = Vector3(0.17, 0.11, 0.22)
+
+[sub_resource type="StandardMaterial3D" id="Material_stock"]
+albedo_color = Color(0.28, 0.15, 0.08, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_stock"]
+size = Vector3(0.15, 0.13, 0.42)
+
+[node name="Shotgun" type="Node3D" unique_id=11846750]
+script = ExtResource("1_weapon")
+
+[node name="Receiver" type="MeshInstance3D" parent="." unique_id=872888771]
+transform = Transform3D(0.9999133, 0.0037668238, -0.012619453, -0.0035463625, 0.9998416, 0.017447095, 0.012683172, -0.017400831, 0.99976814, 0, 0.06717745, 0.022506408)
+mesh = SubResource("BoxMesh_receiver")
+surface_material_override/0 = SubResource("Material_metal")
+
+[node name="Barrel" type="MeshInstance3D" parent="." unique_id=1193685636]
+transform = Transform3D(1, 0, 0, 0, -3.6199901e-06, -1, 0, 1, -3.6199901e-06, 0, 0.07, -0.46)
+mesh = SubResource("CylinderMesh_barrel")
+surface_material_override/0 = SubResource("Material_metal")
+
+[node name="Pump" type="MeshInstance3D" parent="." unique_id=883126847]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.045, -0.32)
+mesh = SubResource("BoxMesh_pump")
+surface_material_override/0 = SubResource("Material_stock")
+
+[node name="Stock" type="MeshInstance3D" parent="." unique_id=320734299]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0.23)
+mesh = SubResource("BoxMesh_stock")
+surface_material_override/0 = SubResource("Material_stock")

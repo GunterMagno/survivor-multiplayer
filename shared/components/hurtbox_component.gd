@@ -13,6 +13,7 @@ func _ready() -> void:
 		_health = get_node_or_null(health_component_path) as HealthComponent
 
 
+@rpc("authority", "call_local", "reliable")
 func apply_hit(damage: int) -> void:
 	hit.emit(damage)
 	if _health != null:

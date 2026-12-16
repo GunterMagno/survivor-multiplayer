@@ -1,12 +1,9 @@
-[gd_resource type="Resource" script_class="EntityStats" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="EntityStats" format=3 uid="uid://ibbpg7hjtean"]
 
-[ext_resource type="Script" path="res://shared/resources/entity_stats.gd" id="1_stats"]
+[ext_resource type="Script" uid="uid://do40jyf0mqowb" path="res://shared/resources/entity_stats.gd" id="1_stats"]
 
 [resource]
 script = ExtResource("1_stats")
 display_name = "Player"
-max_health = 3
-move_speed_2d = 320.0
-move_speed_3d = 6.0
+max_health = 100
 contact_damage = 0
-score_value = 0

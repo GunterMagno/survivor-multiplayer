@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeaponStats" format=3 uid="uid://ckjolhaipgfeb"]
+
+[ext_resource type="Script" uid="uid://hah6453uagbk" path="res://shared/resources/weapon_stats.gd" id="1_stats"]
+[ext_resource type="PackedScene" uid="uid://wfnsc374cdao" path="res://entities/weapons/pistol.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_stats")
+display_name = "Pistol"
+weapon_scene = ExtResource("2_scene")
+magazine_size = 12
+reload_time = 1.4
+fire_rate = 4.0
+spread_degrees = 0.5
+range = 50.0

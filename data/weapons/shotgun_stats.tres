@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="WeaponStats" format=3 uid="uid://c28mrgjeubma8"]
+
+[ext_resource type="Script" uid="uid://hah6453uagbk" path="res://shared/resources/weapon_stats.gd" id="1_stats"]
+[ext_resource type="PackedScene" path="res://entities/weapons/shotgun.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_stats")
+display_name = "Shotgun"
+weapon_scene = ExtResource("2_scene")
+magazine_size = 6
+reload_time = 2.2
+fire_rate = 1.0
+spread_degrees = 4.5
+pellet_count = 8
+range = 25.0

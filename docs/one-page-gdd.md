@@ -39,9 +39,9 @@ Quick pitch document for the survivor multiplayer project.
 |-------|--------|
 | WASD / Left stick | Move |
 | Mouse / Right stick | Aim |
-| Click / Trigger | Shoot |
+| Click / hold / Trigger | Shoot |
 | R / Controller button | Reload |
-| Number keys / D-pad | Switch weapon |
+| 1 / 2 / 3 / D-pad | Switch weapon |
 | TAB | Show scoreboard |
 | P / Start | Pause |
 

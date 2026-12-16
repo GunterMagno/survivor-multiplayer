@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeaponStats" format=3 uid="uid://jso3s00gdm8g"]
+
+[ext_resource type="Script" uid="uid://hah6453uagbk" path="res://shared/resources/weapon_stats.gd" id="1_stats"]
+[ext_resource type="PackedScene" path="res://entities/weapons/machine_gun.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_stats")
+display_name = "Machine Gun"
+weapon_scene = ExtResource("2_scene")
+magazine_size = 30
+reload_time = 1.8
+fire_rate = 10.0
+spread_degrees = 1.5
+range = 45.0
