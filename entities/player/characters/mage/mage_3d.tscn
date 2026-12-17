@@ -1,0 +1,16 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://entities/player/character_visual_3d.gd" id="1_visual"]
+[ext_resource type="PackedScene" path="res://entities/player/characters/mage/assets/3d/Mage.glb" id="2_model"]
+[ext_resource type="PackedScene" path="res://entities/player/characters/mage/assets/3d/animations/Rig_Medium_General.glb" id="3_general"]
+[ext_resource type="PackedScene" path="res://entities/player/characters/mage/assets/3d/animations/Rig_Medium_MovementBasic.glb" id="4_movement"]
+
+[node name="Mage3D" type="Node3D"]
+script = ExtResource("1_visual")
+animation_sources = Array[PackedScene]([ExtResource("3_general"), ExtResource("4_movement")])
+
+[node name="Model" parent="." instance=ExtResource("2_model")]
+scale = Vector3(0.8, 0.8, 0.8)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+root_node = NodePath("../Model")

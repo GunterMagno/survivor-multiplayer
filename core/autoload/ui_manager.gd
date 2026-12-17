@@ -11,6 +11,7 @@ var screens := {
 	"settings_menu": "res://ui/settings_menu/settings_menu.tscn",
 	"save_menu": "res://ui/save_menu/save_menu.tscn",
 	"hud": "res://ui/hud/hud.tscn",
+	"upgrade_menu": "res://ui/upgrade_menu/upgrade_menu.tscn",
 	"debug_console": "res://ui/debug_console/debug_console.tscn",
 }
 

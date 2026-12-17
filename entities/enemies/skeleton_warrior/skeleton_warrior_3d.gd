@@ -1,0 +1,2 @@
+class_name SkeletonWarrior3D
+extends SkeletonEnemy3D

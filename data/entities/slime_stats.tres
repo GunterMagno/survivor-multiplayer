@@ -1,9 +1,10 @@
-[gd_resource type="Resource" script_class="EntityStats" format=3 uid="uid://cpta4g0u1ba58"]
+[gd_resource type="Resource" script_class="EntityStats" format=3 uid="uid://d3cug0xx2rge2"]
 
 [ext_resource type="Script" uid="uid://do40jyf0mqowb" path="res://shared/resources/entity_stats.gd" id="1_stats"]
 
 [resource]
 script = ExtResource("1_stats")
 display_name = "Slime"
-max_health = 1
-move_speed = 0.0
+max_health = 50
+move_speed = 4.0
+contact_damage = 10

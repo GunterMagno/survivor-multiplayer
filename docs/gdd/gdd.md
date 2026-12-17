@@ -38,10 +38,10 @@ Up to 4 players cooperate in a closed 3D arena. Players experience the game in f
 ### Core loop
 
 1. Host creates a Steam lobby; up to 3 clients join by lobby ID
-2. Wave 1 begins in a closed 3D arena
+2. Wave 1 begins 10 seconds after the match loads in a closed 3D arena
 3. Players shoot enemies with firearms; when all enemies die, the wave ends
 4. Between waves, each player picks 1 of 3 randomized upgrades while movement is locked
-5. Once everyone has chosen, a countdown starts the next wave
+5. Once everyone has chosen, a 10-second countdown starts the next wave
 6. If all players die simultaneously, the match ends and results are shown
 
 ### Player actions
@@ -59,12 +59,25 @@ Up to 4 players cooperate in a closed 3D arena. Players experience the game in f
 
 - Weapons: Players start with a pistol. Shotgun and machine gun are unlocked individually per player by killing enemies.
 - Ammo: Infinite reserve ammo, but each weapon has its own magazine and must be reloaded separately. Magazines persist when switching weapons, and players can move while reloading.
-- Shooting: Host-authoritative hitscan shots are blocked by walls and never damage teammates. Tracers and muzzle flashes start at the weapon muzzle.
+- Shooting: Host-authoritative paper-style projectiles travel from the weapon muzzle, are blocked by walls, and deal damage only on impact. Firearm rounds look like folded cardboard darts; ranged enemies launch origami sparks. Projectiles never damage teammates, and shots keep their muzzle flash and spread.
 - Health: Base 100 HP. Health only regenerates through upgrades or the between-wave upgrade menu (not automatic over time).
 - Death: While dead, the player watches the other players from an overhead camera above the level and respawns after a short delay (currently 3 seconds). If all players die at the same time, the match ends.
 - Upgrades: Between waves, 3 randomized upgrade options appear; each player picks 1. Each upgrade has a cap (maximum times it can be taken).
 - Score: Points are awarded for damage dealt to enemies, not for kill count.
 - Enemy scaling: +10% enemy count and +10% enemy HP for each additional player beyond the first.
+- Wave scaling: the first wave has 5 enemies and each later wave adds 2. Enemy HP also increases by 10% per wave. Both player-count and wave scaling are rounded up to whole enemies/HP.
+
+### Initial upgrade pool
+
+| Upgrade | Effect | Maximum stacks |
+|---------|--------|----------------|
+| Vitality | +25 maximum HP and heal 25 HP | 15 |
+| Weapon Power | +10% weapon damage, up to 3x | 20 |
+| Mobility | +10% movement speed, up to 2x | 10 |
+| Rapid Fire | +10% fire rate, up to 2x | 10 |
+| Armor | -10% contact damage, up to 50% reduction | 5 |
+| Piercing Rounds | +1 projectile penetration, up to 5 | 3 |
+| Recovery | Restore up to 25 HP | 999 |
 
 ### Win / lose conditions
 
@@ -96,7 +109,8 @@ Closed 3D arena with walls and interior obstacles (crates, pillars, etc.).
 
 - Health: 100 HP
 - View: First-person (weapon only visible)
-- Character model: Visible to other players in multiplayer
+- Character model: Choose Knight, Barbarian, Mage, or Rogue in the lobby; each choice is exclusive per lobby.
+- Animation: Teammates see the selected character animate while moving, firing, and dying.
 - Controls: Keyboard and gamepad supported
 
 ### Enemies
@@ -105,9 +119,9 @@ Enemies use 3D models and animations.
 
 | Enemy | HP | Damage | Behavior |
 |-------|----|--------|----------|
-| Melee | TBD | TBD | Approaches player and deals contact damage |
-| Ranged | TBD | TBD | Shoots at player from distance |
-| Tank | TBD | TBD | Slow movement, high HP, strong melee attacks |
+| Melee | 50 | 10 | Approaches player and deals contact damage |
+| Ranged | 30 | 5 | Launches a visible projectile at the player from distance |
+| Tank | 150 | 20 | Slow movement, high HP, strong melee attacks |
 
 ### NPCs
 

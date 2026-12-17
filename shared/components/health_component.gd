@@ -25,13 +25,16 @@ func set_health(value: int) -> void:
 	health_changed.emit(current_health, max_health)
 
 
-func damage(amount: int) -> void:
+func damage(amount: int) -> int:
 	if amount <= 0 or current_health <= 0:
-		return
+		return 0
+	var previous_health := current_health
 	current_health = maxi(0, current_health - amount)
+	var real_damage := previous_health - current_health
 	health_changed.emit(current_health, max_health)
 	if current_health == 0:
 		died.emit()
+	return real_damage
 
 
 func heal(amount: int) -> void:

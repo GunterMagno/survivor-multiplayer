@@ -1,0 +1,27 @@
+[gd_resource type="NavigationMesh" format=3]
+
+[resource]
+vertices = PackedVector3Array(
+	-9.2, 0, -9.2, -9.2, 0, 2, 2, 0, 2, 2, 0, -9.2,
+	-9.2, 0, 2, -9.2, 0, 6, 2, 0, 6, 2, 0, 2,
+	-9.2, 0, 6, -9.2, 0, 9.2, 2, 0, 9.2, 2, 0, 6,
+	2, 0, -9.2, 2, 0, 2, 6, 0, 2, 6, 0, -9.2,
+	2, 0, 6, 2, 0, 9.2, 6, 0, 9.2, 6, 0, 6,
+	6, 0, -9.2, 6, 0, 2, 9.2, 0, 2, 9.2, 0, -9.2,
+	6, 0, 2, 6, 0, 6, 9.2, 0, 6, 9.2, 0, 2,
+	6, 0, 6, 6, 0, 9.2, 9.2, 0, 9.2, 9.2, 0, 6
+)
+polygons = [
+	PackedInt32Array(0, 1, 2, 3),
+	PackedInt32Array(4, 5, 6, 7),
+	PackedInt32Array(8, 9, 10, 11),
+	PackedInt32Array(12, 13, 14, 15),
+	PackedInt32Array(16, 17, 18, 19),
+	PackedInt32Array(20, 21, 22, 23),
+	PackedInt32Array(24, 25, 26, 27),
+	PackedInt32Array(28, 29, 30, 31)
+]
+agent_height = 1.8
+agent_radius = 0.4
+agent_max_climb = 0.25
+agent_max_slope = 45.0

@@ -1,6 +1,8 @@
 class_name Player3D
 extends CharacterBody3D
 
+signal weapon_selection_changed(weapon: Weapon)
+
 const MARGIN := 8.0
 const DEFAULT_STATS: EntityStats = preload("res://data/entities/player_stats.tres")
 const PISTOL_STATS: WeaponStats = preload("res://data/weapons/pistol_stats.tres")
@@ -10,21 +12,32 @@ const MACHINE_GUN_STATS: WeaponStats = preload("res://data/weapons/machine_gun_s
 const SYNC_INTERVAL := 0.05
 
 @export var stats: EntityStats
+@export var character_id := "knight"
 @export var weapon_loadout: Array[WeaponStats] = [PISTOL_STATS, SHOTGUN_STATS, MACHINE_GUN_STATS]
 @export_range(0, 100, 1) var penetration: int = 0
 
 @onready var health: HealthComponent = $HealthComponent
+@onready var character_anchor: Node3D = $CharacterVisual
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
 
 var _weapons: Array[Weapon] = []
+var _character_visual: CharacterVisual3D
 var _weapon_index := -1
 var _fire_held := false
 var _next_local_fire_time_usec := 0
 var _sync_accum := 0.0
 var _remote_position := Vector3.ZERO
 var _remote_yaw := 0.0
+var _controls_locked := false
+
+var damage_multiplier := 1.0
+var move_speed_multiplier := 1.0
+var damage_reduction := 0.0
+var controls_locked: bool:
+	get:
+		return _controls_locked
 
 var current_weapon_index: int:
 	get:
@@ -36,9 +49,25 @@ func _ready() -> void:
 	if stats == null:
 		stats = DEFAULT_STATS
 	health.setup(stats.max_health)
+	health.died.connect(_on_health_died)
 	_setup_authority()
+	_setup_character_visual()
 	_create_loadout()
 	select_weapon(0)
+
+
+func _setup_character_visual() -> void:
+	var character_scene := PlayerCharacterCatalog.get_character_scene(character_id)
+	if character_scene == null:
+		push_error("Unknown player character: %s" % character_id)
+		return
+	_character_visual = character_scene.instantiate() as CharacterVisual3D
+	if _character_visual == null:
+		push_error("Player character scene has no CharacterVisual3D root: %s" % character_id)
+		return
+	_character_visual.position = Vector3(0.0, -0.6, 0.0)
+	_character_visual.visible = not is_multiplayer_authority()
+	character_anchor.add_child(_character_visual)
 
 
 func _create_loadout() -> void:
@@ -72,6 +101,7 @@ func select_weapon(index: int) -> bool:
 		var weapon := _weapons[weapon_index]
 		if weapon != null:
 			weapon.visible = is_multiplayer_authority() and weapon_index == index
+	weapon_selection_changed.emit(_weapons[index])
 	return true
 
 
@@ -131,14 +161,20 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 		_fire_held = false
 		return
+	if _controls_locked:
+		velocity = Vector3.ZERO
+		_fire_held = false
+		return
 
 	var input := Vector2.ZERO
 	if not DebugConsole.visible:
 		input = Input.get_vector(&"ui_left", &"ui_right", &"ui_up", &"ui_down")
 	var move_direction := global_basis * Vector3(input.x, 0.0, input.y)
 	move_direction.y = 0.0
-	velocity = move_direction.normalized() * stats.move_speed
+	velocity = move_direction.normalized() * stats.move_speed * move_speed_multiplier
 	move_and_slide()
+	if _character_visual != null:
+		_character_visual.set_moving(input.length_squared() > 0.0)
 	position.x = clampf(position.x, -MARGIN, MARGIN)
 	position.z = clampf(position.z, -MARGIN, MARGIN)
 
@@ -161,6 +197,8 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if is_multiplayer_authority():
 		return
+	if _character_visual != null:
+		_character_visual.set_moving(position.distance_squared_to(_remote_position) > 0.0004)
 	var weight := minf(1.0, delta * 15.0)
 	position = position.lerp(_remote_position, weight)
 	rotation.y = lerp_angle(rotation.y, _remote_yaw, weight)
@@ -187,7 +225,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_released(&"shoot"):
 		_fire_held = false
 		return
-	if DebugConsole.visible or get_tree().paused or health.is_dead():
+	if DebugConsole.visible or get_tree().paused or health.is_dead() or _controls_locked:
 		_fire_held = false
 		return
 
@@ -218,8 +256,42 @@ func _can_use_weapons() -> bool:
 		not DebugConsole.visible
 		and not get_tree().paused
 		and not health.is_dead()
+		and not _controls_locked
 		and GameManager.current_state == GameManager.GameState.PLAYING
 	)
+
+
+func set_controls_locked(locked: bool) -> void:
+	_controls_locked = locked
+	if locked:
+		_fire_held = false
+		velocity = Vector3.ZERO
+		if _character_visual != null:
+			_character_visual.set_moving(false)
+
+
+func apply_upgrade(upgrade_id: String) -> bool:
+	match upgrade_id:
+		"vitality":
+			health.max_health += 25
+			health.set_health(mini(health.max_health, health.current_health + 25))
+		"damage":
+			damage_multiplier = minf(3.0, damage_multiplier + 0.1)
+		"mobility":
+			move_speed_multiplier = minf(2.0, move_speed_multiplier + 0.1)
+		"rapid_fire":
+			for weapon in _weapons:
+				if weapon != null:
+					weapon.fire_rate_multiplier = minf(2.0, weapon.fire_rate_multiplier + 0.1)
+		"armor":
+			damage_reduction = minf(0.5, damage_reduction + 0.1)
+		"penetration":
+			penetration = mini(5, penetration + 1)
+		"recovery":
+			health.heal(25)
+		_:
+			return false
+	return true
 
 
 func _try_request_fire() -> void:
@@ -239,14 +311,38 @@ func _try_request_fire() -> void:
 	if current_time_usec < _next_local_fire_time_usec:
 		return
 	_next_local_fire_time_usec = current_time_usec + roundi(
-		1_000_000.0 / weapon.stats.fire_rate
+		1_000_000.0 / (weapon.stats.fire_rate * weapon.fire_rate_multiplier)
 	)
 
 	var level := get_tree().current_scene as DemoLevel3D
 	if level == null:
 		push_error("Cannot fire without an active DemoLevel3D.")
 		return
+	_play_visual_action(&"Use_Item")
 	level.submit_fire_request(_weapon_index, -camera.global_basis.z)
+
+
+func _play_visual_action(animation_name: StringName) -> void:
+	if not multiplayer.has_multiplayer_peer():
+		_apply_visual_action(animation_name)
+		return
+	_apply_visual_action_rpc.rpc(animation_name)
+
+
+@rpc("authority", "call_local", "unreliable")
+func _apply_visual_action_rpc(animation_name: StringName) -> void:
+	_apply_visual_action(animation_name)
+
+
+func _apply_visual_action(animation_name: StringName) -> void:
+	if _character_visual != null:
+		_character_visual.play_action(animation_name)
+
+
+func _on_health_died() -> void:
+	if _character_visual != null:
+		_character_visual.set_moving(false)
+		_character_visual.play_action(&"Death_A")
 
 
 func _request_reload() -> void:

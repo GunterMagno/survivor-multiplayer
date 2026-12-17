@@ -1,16 +1,21 @@
 class_name DemoLevel3D
 extends Node3D
 
-signal shot_effects_shown(peer_id: int, weapon_index: int, tracer_count: int)
+signal shot_effects_shown(peer_id: int, weapon_index: int, projectile_count: int)
 
 const PLAYER_SCENE: PackedScene = preload("res://entities/player/player_3d.tscn")
-const SHOT_TRACER_SCENE: PackedScene = preload("res://entities/projectiles/shot_tracer.tscn")
-const HITSCAN_COLLISION_MASK := 5
+const PAPER_PROJECTILE_SCENE: PackedScene = preload(
+	"res://entities/projectiles/paper_projectile_3d.tscn"
+)
+const PROJECTILE_COLLISION_MASK := 5
+const PLAYER_PROJECTILE_SPEED := 24.0
 const MUZZLE_FLASH_DURATION := 0.05
 const RESPAWN_DELAY := 3.0
 const SPECTATOR_CAMERA_POSITION := Vector3(0.0, 16.0, 0.0)
 const SPECTATOR_CAMERA_ROTATION_DEGREES := Vector3(-90.0, 0.0, 0.0)
 const SPECTATOR_CAMERA_FOV := 75.0
+
+@export var auto_start_waves := true
 
 ## One spawn point per peer, in join order, so players never spawn inside each other.
 const SPAWN_POINTS := [
@@ -21,11 +26,12 @@ const SPAWN_POINTS := [
 ]
 
 @onready var players_root: Node3D = $Players
-@onready var slime: Slime3D = $Slime
+@onready var enemy: SkeletonWarrior3D = $SkeletonWarrior
+@onready var enemy_spawn: EnemySpawn = $EnemySpawn
+@onready var wave_manager: WaveManager = $WaveManager
 @onready var spectator_camera: Camera3D = $SpectatorCamera
 
 var _session: GameSession
-var _total_coins := 0
 var _local_player: Player3D
 var _spawn_slots := {}
 var _pending_respawns := {}
@@ -39,12 +45,11 @@ func _ready() -> void:
 	_session = GameManager.get_session()
 	if _session == null:
 		_session = GameSession.new()
-		_session.reset(&"demo_3d", 3, [SPAWN_POINTS[0].x, SPAWN_POINTS[0].y, SPAWN_POINTS[0].z])
+		_session.reset(&"demo_3d", 100, [SPAWN_POINTS[0].x, SPAWN_POINTS[0].y, SPAWN_POINTS[0].z])
 
 	_setup_spectator_camera()
-	_setup_coins()
 
-	slime.touched_player.connect(_on_slime_touched)
+	enemy_spawn.enemy_touched_player.connect(_on_enemy_touched)
 	players_root.child_entered_tree.connect(_on_player_entered)
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
@@ -52,12 +57,16 @@ func _ready() -> void:
 	if not multiplayer.has_multiplayer_peer():
 		_spawn_initial_players()
 		_emit_state()
+		if auto_start_waves:
+			wave_manager.begin_match()
 		return
 
 	# Give connected peers a frame to register so get_peers() is complete.
 	await get_tree().create_timer(0.5).timeout
 	_spawn_initial_players()
 	_emit_state()
+	if multiplayer.is_server() and auto_start_waves:
+		wave_manager.begin_match()
 
 
 func _exit_tree() -> void:
@@ -141,6 +150,7 @@ func _process_fire_request(peer_id: int, weapon_index: int, direction: Vector3) 
 	if (
 		player == null
 		or player.health.is_dead()
+		or player.controls_locked
 		or player.current_weapon_index != weapon_index
 	):
 		return
@@ -159,26 +169,25 @@ func _process_fire_request(peer_id: int, weapon_index: int, direction: Vector3) 
 	if not weapon.try_fire():
 		return
 
-	var shot_origin := player.camera.global_position
-	var tracer_ends: Array[Vector3] = []
+	var scaled_damage := maxi(1, roundi(float(stats.damage) * player.damage_multiplier))
+	var projectile_directions: Array[Vector3] = []
+	var muzzle_origin := player.get_muzzle_global_position(weapon_index)
 	for _pellet in range(stats.pellet_count):
-		var pellet_direction := _spread_direction(shot_direction, stats.spread_degrees)
-		tracer_ends.append(
-			_apply_hitscan(
-				player,
-				shot_origin,
-				pellet_direction,
-				stats.range,
-				stats.damage,
-				player.penetration
-			)
+		var aim_direction := _spread_direction(shot_direction, stats.spread_degrees)
+		var aim_position := _get_projectile_aim_position(
+			player, player.camera.global_position, aim_direction, stats.range
 		)
+		projectile_directions.append((aim_position - muzzle_origin).normalized())
 
 	broadcast_weapon_state(peer_id, weapon_index, weapon.get_state())
 	if multiplayer.has_multiplayer_peer():
-		_show_shot_effects.rpc(peer_id, weapon_index, tracer_ends)
+		_show_shot_effects.rpc(
+			peer_id, weapon_index, projectile_directions, scaled_damage, player.penetration
+		)
 	else:
-		_show_shot_effects(peer_id, weapon_index, tracer_ends)
+		_show_shot_effects(
+			peer_id, weapon_index, projectile_directions, scaled_damage, player.penetration
+		)
 
 
 func _process_reload_request(peer_id: int, weapon_index: int) -> void:
@@ -188,6 +197,7 @@ func _process_reload_request(peer_id: int, weapon_index: int) -> void:
 	if (
 		player == null
 		or player.health.is_dead()
+		or player.controls_locked
 		or player.current_weapon_index != weapon_index
 	):
 		return
@@ -201,7 +211,7 @@ func _process_weapon_switch(peer_id: int, weapon_index: int) -> void:
 	if not _can_accept_weapon_actions():
 		return
 	var player := _get_player(peer_id)
-	if player == null or player.health.is_dead():
+	if player == null or player.health.is_dead() or player.controls_locked:
 		return
 	player.select_weapon(weapon_index)
 
@@ -243,6 +253,30 @@ func _spread_direction(direction: Vector3, spread_degrees: float) -> Vector3:
 	return (basis * local_direction).normalized()
 
 
+func _get_projectile_aim_position(
+	player: Player3D,
+	origin: Vector3,
+	direction: Vector3,
+	max_range: float
+) -> Vector3:
+	var end_position := origin + direction * max_range
+	var query := PhysicsRayQueryParameters3D.create(
+		origin,
+		end_position,
+		PROJECTILE_COLLISION_MASK,
+		[player.get_rid()]
+	)
+	query.collide_with_areas = true
+	query.collide_with_bodies = true
+	var result := get_world_3d().direct_space_state.intersect_ray(query)
+	if result.is_empty():
+		return end_position
+	if _find_hurtbox(result.get("collider") as Node) != null:
+		# Converge beyond targets so muzzle parallax does not deflect penetrating shots.
+		return end_position
+	return result["position"]
+
+
 func _apply_hitscan(
 	player: Player3D,
 	origin: Vector3,
@@ -260,7 +294,7 @@ func _apply_hitscan(
 		var query := PhysicsRayQueryParameters3D.create(
 			ray_origin,
 			end_position,
-			HITSCAN_COLLISION_MASK,
+			PROJECTILE_COLLISION_MASK,
 			excluded
 		)
 		query.collide_with_areas = true
@@ -281,6 +315,8 @@ func _apply_hitscan(
 			hurtbox.apply_hit.rpc(damage)
 		else:
 			hurtbox.apply_hit(damage)
+		# Score based on damage dealt to enemies.
+		GameManager.add_score(damage)
 		if remaining_penetrations <= 0:
 			return impact_position
 
@@ -302,11 +338,13 @@ func _find_hurtbox(collider: Node) -> HurtboxComponent:
 	return null
 
 
-@rpc("authority", "call_local", "unreliable")
+@rpc("authority", "call_local", "reliable")
 func _show_shot_effects(
 	peer_id: int,
 	weapon_index: int,
-	tracer_ends: Array[Vector3]
+	projectile_directions: Array[Vector3],
+	projectile_damage: int,
+	projectile_penetration: int
 ) -> void:
 	var player := _get_player(peer_id)
 	if player == null:
@@ -315,17 +353,40 @@ func _show_shot_effects(
 	if weapon == null:
 		return
 	var muzzle_origin := player.get_muzzle_global_position(weapon_index)
+	var damage_authority := (
+		not multiplayer.has_multiplayer_peer() or multiplayer.is_server()
+	)
 	weapon.show_muzzle_flash()
 	weapon.play_fire_sound()
 	_spawn_world_muzzle_flash(muzzle_origin)
-	for tracer_end in tracer_ends:
-		var tracer := SHOT_TRACER_SCENE.instantiate() as ShotTracer
-		if tracer == null:
-			push_error("Shot tracer scene must have a ShotTracer root.")
+	for direction in projectile_directions:
+		var projectile := PAPER_PROJECTILE_SCENE.instantiate() as PaperProjectile3D
+		if projectile == null:
+			push_error("Paper projectile scene must have a PaperProjectile3D root.")
 			continue
-		tracer.setup(muzzle_origin, tracer_end)
-		add_child(tracer)
-	shot_effects_shown.emit(peer_id, weapon_index, tracer_ends.size())
+		projectile.speed = PLAYER_PROJECTILE_SPEED
+		projectile.maximum_range = weapon.stats.range
+		projectile.damage = projectile_damage
+		projectile.penetration = projectile_penetration
+		projectile.collision_mask = PROJECTILE_COLLISION_MASK
+		add_child(projectile)
+		projectile.target_hit.connect(_on_player_projectile_hit)
+		if not projectile.launch(muzzle_origin, direction, player, damage_authority):
+			projectile.queue_free()
+	shot_effects_shown.emit(peer_id, weapon_index, projectile_directions.size())
+
+
+func _on_player_projectile_hit(target: Node, damage: int) -> void:
+	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+		return
+	var hurtbox := _find_hurtbox(target)
+	if hurtbox == null:
+		return
+	if multiplayer.has_multiplayer_peer():
+		hurtbox.apply_hit.rpc(damage)
+	else:
+		hurtbox.apply_hit(damage)
+	GameManager.add_score(damage)
 
 
 ## World-space flash so other peers also see where the shot came from; the
@@ -406,6 +467,7 @@ func _build_player(peer_id: int, slot: int) -> Player3D:
 	var player := PLAYER_SCENE.instantiate() as Player3D
 	player.name = "Player_%d" % peer_id
 	player.set_multiplayer_authority(peer_id)
+	player.character_id = NetworkManager.get_selected_character(peer_id, "knight")
 	player.position = SPAWN_POINTS[slot % SPAWN_POINTS.size()]
 	return player
 
@@ -437,6 +499,7 @@ func _on_player_entered(node: Node) -> void:
 	player.health.health_changed.connect(_on_local_health_changed)
 	player.health.died.connect(_on_local_player_died)
 	_restore_local_session(player)
+	SignalBus.local_player_ready.emit(player)
 	_emit_state()
 
 
@@ -448,54 +511,15 @@ func _restore_local_session(player: Player3D) -> void:
 	_session.set_health(player.health.current_health)
 
 
-# --- Coins ---
-
-func _setup_coins() -> void:
-	_total_coins = get_tree().get_nodes_in_group(&"coin").size()
-	for coin in get_tree().get_nodes_in_group(&"coin"):
-		var coin_node := coin as Coin3D
-		if coin_node == null:
-			continue
-		if _session.collected_coin_ids.has(coin_node.coin_id):
-			coin_node.queue_free()
-			continue
-		# Only the server (or offline) processes coin pickup; clients just render.
-		if not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
-			coin_node.collected.connect(_on_coin_collected)
-
-
-func _on_coin_collected(coin_id: StringName) -> void:
-	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
-		return
-	if not multiplayer.has_multiplayer_peer():
-		_apply_coin(coin_id)
-		return
-	_apply_coin.rpc(coin_id)
-
-
-## Runs on every peer: removes the coin locally and updates score for everyone.
-@rpc("authority", "call_local", "reliable")
-func _apply_coin(coin_id: StringName) -> void:
-	if not _session.collect_coin(coin_id):
-		return
-	AudioManager.play(&"coin_pickup")
-	for coin in get_tree().get_nodes_in_group(&"coin"):
-		var coin_node := coin as Coin3D
-		if coin_node != null and coin_node.coin_id == coin_id:
-			coin_node.queue_free()
-			break
-	SignalBus.score_changed.emit(_session.score)
-	SignalBus.coins_changed.emit(_session.collected_coin_ids.size(), _total_coins)
-
-
 # --- Health ---
 
-func _on_slime_touched(body: Node, damage: int) -> void:
+func _on_enemy_touched(body: Node, damage: int) -> void:
 	var player := body as Player3D
 	if player == null:
 		return
 	if GameManager.god_mode:
 		return
+	damage = maxi(1, roundi(float(damage) * (1.0 - player.damage_reduction)))
 	if multiplayer.has_multiplayer_peer():
 		if not multiplayer.is_server():
 			return
@@ -515,6 +539,7 @@ func _apply_player_damage(peer_id: int, damage: int) -> void:
 
 
 func _on_local_health_changed(current: int, maximum: int) -> void:
+	_session.max_health = maximum
 	_session.set_health(current)
 	SignalBus.health_changed.emit(current, maximum)
 	_set_local_spectating(current <= 0)
@@ -578,7 +603,6 @@ func _apply_player_respawn(peer_id: int) -> void:
 
 func _emit_state() -> void:
 	SignalBus.score_changed.emit(_session.score)
-	SignalBus.coins_changed.emit(_session.collected_coin_ids.size(), _total_coins)
 	var current := _session.max_health
 	if _local_player != null:
 		current = _local_player.health.current_health

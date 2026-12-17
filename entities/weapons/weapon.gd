@@ -12,6 +12,7 @@ const DEFAULT_MUZZLE_LOCAL := Vector3(0.0, 0.055, -0.43)
 
 var current_ammo := 0
 var is_reloading := false
+var fire_rate_multiplier := 1.0
 var _reload_time_remaining := 0.0
 var _next_fire_time_usec := 0
 var _registered_fire_sound_id: StringName
@@ -72,7 +73,8 @@ func try_fire() -> bool:
 	if stats == null:
 		push_error("Weapon cannot fire without WeaponStats.")
 		return false
-	if is_reloading or current_ammo <= 0 or stats.fire_rate <= 0.0:
+	var effective_fire_rate := stats.fire_rate * fire_rate_multiplier
+	if is_reloading or current_ammo <= 0 or effective_fire_rate <= 0.0:
 		return false
 
 	var current_time_usec := Time.get_ticks_usec()
@@ -80,7 +82,7 @@ func try_fire() -> bool:
 		return false
 
 	current_ammo -= 1
-	_next_fire_time_usec = current_time_usec + roundi(1_000_000.0 / stats.fire_rate)
+	_next_fire_time_usec = current_time_usec + roundi(1_000_000.0 / effective_fire_rate)
 	ammo_changed.emit(current_ammo, stats.magazine_size)
 	weapon_fired.emit()
 	return true

@@ -1,60 +1,73 @@
-[gd_scene format=3 uid="uid://b172chq18tdgo"]
+[gd_scene load_steps=11 format=3 uid="uid://b172chq18tdgo"]
 
 [ext_resource type="Script" uid="uid://dmjwvxoqsprto" path="res://gameplay/demo_level/demo_level_3d.gd" id="1_level"]
-[ext_resource type="PackedScene" path="res://entities/pickups/coin/coin_3d.tscn" id="3_coin"]
-[ext_resource type="PackedScene" path="res://entities/enemies/slime/slime_3d.tscn" id="4_slime"]
+[ext_resource type="PackedScene" path="res://entities/enemies/skeleton_warrior/skeleton_warrior_3d.tscn" id="4_enemy"]
+[ext_resource type="Script" path="res://gameplay/demo_level/enemy_spawn.gd" id="5_enemy_spawn"]
+[ext_resource type="Script" path="res://gameplay/demo_level/wave_manager.gd" id="6_wave_manager"]
+[ext_resource type="NavigationMesh" path="res://gameplay/demo_level/arena_navigation_mesh.tres" id="7_navigation"]
+[ext_resource type="Script" path="res://gameplay/demo_level/medieval_arena.gd" id="8_arena"]
+[ext_resource type="PackedScene" path="res://gameplay/demo_level/assets/world/medieval_hexagon/Assets/gltf/buildings/green/building_well_green.gltf" id="9_well"]
 
 [sub_resource type="StandardMaterial3D" id="Material_ground"]
-albedo_color = Color(0.16, 0.2, 0.26, 1)
+albedo_color = Color(0.13, 0.17, 0.11, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_ground"]
-size = Vector3(20, 0.2, 20)
+size = Vector3(32, 0.2, 32)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
-size = Vector3(20, 0.2, 20)
+size = Vector3(32, 0.2, 32)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_pillar"]
+size = Vector3(2.4, 1.2, 2.4)
 
 [node name="DemoLevel3D" type="Node3D" unique_id=426810426]
 script = ExtResource("1_level")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1918224210]
 transform = Transform3D(0.8660254, 0.38302222, -0.32139382, 0, 0.64278764, 0.76604444, 0.5, -0.66341394, 0.5566704, 0, 0, 0)
+light_color = Color(1, 0.87, 0.73, 1)
+light_energy = 1.2
 shadow_enabled = true
+
+[node name="WorldArt" type="Node3D" parent="."]
+script = ExtResource("8_arena")
 
 [node name="Ground" type="StaticBody3D" parent="." unique_id=1216344202]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
 collision_mask = 2
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Ground" unique_id=249517425]
-material_override = SubResource("Material_ground")
 mesh = SubResource("BoxMesh_ground")
+material_override = SubResource("Material_ground")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Ground" unique_id=2038970261]
 shape = SubResource("BoxShape3D_ground")
 
-[node name="Coin1" parent="." unique_id=488799420 instance=ExtResource("3_coin")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0.5, -2)
-coin_id = &"coin_1"
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+navigation_mesh = ExtResource("7_navigation")
 
-[node name="Coin2" parent="." unique_id=1648917671 instance=ExtResource("3_coin")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.5, -2)
-coin_id = &"coin_2"
+[node name="CentralPillar" type="StaticBody3D" parent="."]
+position = Vector3(4, 0.6, 4)
 
-[node name="Coin3" parent="." unique_id=439423108 instance=ExtResource("3_coin")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0.5, 2)
-coin_id = &"coin_3"
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CentralPillar"]
+shape = SubResource("BoxShape3D_pillar")
 
-[node name="Coin4" parent="." unique_id=1134458013 instance=ExtResource("3_coin")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.5, 2)
-coin_id = &"coin_4"
+[node name="Well" parent="CentralPillar" instance=ExtResource("9_well")]
+position = Vector3(0, -0.6, 0)
+scale = Vector3(1.8, 1.8, 1.8)
 
-[node name="Coin5" parent="." unique_id=611331034 instance=ExtResource("3_coin")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, -4)
-coin_id = &"coin_5"
-
-[node name="Slime" parent="." unique_id=704852831 instance=ExtResource("4_slime")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0.5, 3)
+[node name="SkeletonWarrior" parent="." unique_id=704852831 instance=ExtResource("4_enemy")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0.5, -8)
 
 [node name="Players" type="Node3D" parent="." unique_id=734125573]
+
+[node name="EnemySpawn" type="Node3D" parent="."]
+script = ExtResource("5_enemy_spawn")
+
+[node name="EnemyInstances" type="Node3D" parent="EnemySpawn"]
+
+[node name="WaveManager" type="Node" parent="."]
+script = ExtResource("6_wave_manager")
 
 [node name="SpectatorCamera" type="Camera3D" parent="."]
 current = false

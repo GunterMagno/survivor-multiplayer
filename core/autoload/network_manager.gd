@@ -8,6 +8,8 @@ extends Node
 signal lobby_ready(lobby_id: int)
 signal lobby_failed(reason: String)
 signal roster_changed(members: Array)
+signal character_selections_changed
+signal character_selection_rejected(reason: String)
 signal steam_ready_changed(ready: bool)
 
 const APP_ID := 480
@@ -26,6 +28,7 @@ var _active := false
 var _status := "offline"
 var _pending := ""
 var _timeout_token := 0
+var _character_selections: Dictionary = {}
 
 
 func _ready() -> void:
@@ -229,12 +232,16 @@ func _check_invite_command_line() -> void:
 func _on_peer_connected(id: int) -> void:
 	LogManager.info("Peer connected: %d" % id, &"net")
 	SignalBus.network_peer_joined.emit(id)
+	if _is_server:
+		_broadcast_character_selections()
 	_emit_roster()
 
 
 func _on_peer_disconnected(id: int) -> void:
 	LogManager.info("Peer disconnected: %d" % id, &"net")
 	SignalBus.network_peer_left.emit(id)
+	if _is_server and _character_selections.erase(id):
+		_broadcast_character_selections()
 	_emit_roster()
 
 
@@ -243,6 +250,7 @@ func _on_connected_to_server() -> void:
 	_set_status("connected:%d" % multiplayer.get_unique_id())
 	LogManager.info("Connected to host as peer %d" % multiplayer.get_unique_id(), &"net")
 	_emit_roster()
+	lobby_ready.emit(lobby_id)
 
 
 func _on_connection_failed() -> void:
@@ -269,8 +277,95 @@ func get_roster() -> Array[Dictionary]:
 			"name": Steam.getFriendPersonaName(member_steam_id),
 			"peer_id": get_peer_id_for_steam_id(member_steam_id),
 			"is_host": member_steam_id == host_steam_id,
+			"character_id": String(
+				_character_selections.get(get_peer_id_for_steam_id(member_steam_id), "")
+			),
 		})
 	return members
+
+
+func request_character_selection(character_id: String) -> void:
+	if not _active or lobby_id == 0:
+		character_selection_rejected.emit("Join a lobby before choosing a character.")
+		return
+	if _is_server:
+		_try_assign_character(multiplayer.get_unique_id(), character_id)
+		return
+	_request_character_selection_rpc.rpc_id(1, character_id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_character_selection_rpc(character_id: String) -> void:
+	if not multiplayer.is_server():
+		return
+	_try_assign_character(multiplayer.get_remote_sender_id(), character_id)
+
+
+func _try_assign_character(peer_id: int, character_id: String) -> void:
+	if not PlayerCharacterCatalog.is_valid_character(character_id):
+		_reject_character_selection(peer_id, "That character is not available.")
+		return
+	if not PlayerCharacterCatalog.is_character_available(
+		character_id, _character_selections, peer_id
+	):
+		var owner_name := PlayerCharacterCatalog.get_character_name(character_id)
+		_reject_character_selection(peer_id, "%s is already selected." % owner_name)
+		return
+	_character_selections[peer_id] = character_id
+	_broadcast_character_selections()
+
+
+func _broadcast_character_selections() -> void:
+	if not _is_server:
+		return
+	_receive_character_selections.rpc(_character_selections.duplicate())
+
+
+@rpc("authority", "call_local", "reliable")
+func _receive_character_selections(selections: Dictionary) -> void:
+	_character_selections = selections.duplicate()
+	character_selections_changed.emit()
+	_emit_roster()
+
+
+func _reject_character_selection(peer_id: int, reason: String) -> void:
+	if peer_id == multiplayer.get_unique_id():
+		character_selection_rejected.emit(reason)
+		return
+	_receive_character_selection_rejection.rpc_id(peer_id, reason)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_character_selection_rejection(reason: String) -> void:
+	character_selection_rejected.emit(reason)
+
+
+func get_selected_character(peer_id: int, fallback: String = "") -> String:
+	var character_id := String(_character_selections.get(peer_id, ""))
+	if PlayerCharacterCatalog.is_valid_character(character_id):
+		return character_id
+	return fallback
+
+
+func can_start_match() -> bool:
+	if not _is_server or not _active or lobby_id == 0:
+		return false
+	var members := get_roster()
+	if members.is_empty():
+		return false
+	var selected := {}
+	for member in members:
+		var peer_id := int(member["peer_id"])
+		var character_id := String(member["character_id"])
+		if (
+			peer_id == 0
+			or not _character_selections.has(peer_id)
+			or not PlayerCharacterCatalog.is_valid_character(character_id)
+			or selected.has(character_id)
+		):
+			return false
+		selected[character_id] = true
+	return true
 
 
 func get_peer_id_for_steam_id(steam_id: int) -> int:
@@ -317,6 +412,8 @@ func get_status() -> Dictionary:
 
 func _reset_local() -> void:
 	lobby_id = 0
+	_character_selections.clear()
+	character_selections_changed.emit()
 	multiplayer.multiplayer_peer = null
 	_is_server = false
 	_active = false

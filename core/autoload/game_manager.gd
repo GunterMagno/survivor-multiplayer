@@ -34,7 +34,7 @@ func start_new_game(scene_id: StringName = "demo_3d") -> void:
 		LogManager.warn("Unknown scene '%s', falling back to demo_3d" % scene_id, &"game")
 		scene_id = "demo_3d"
 	session = GameSession.new()
-	session.reset(scene_id, 3, _default_position(scene_id))
+	session.reset(scene_id, 100, _default_position(scene_id))
 	god_mode = false
 	await SceneManager.change_scene(scene_id)
 	if SceneManager.current_scene_id != scene_id:

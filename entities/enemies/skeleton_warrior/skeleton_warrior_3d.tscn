@@ -1,0 +1,40 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://entities/enemies/skeleton_warrior/skeleton_warrior_3d.gd" id="1_script"]
+[ext_resource type="Resource" path="res://data/entities/skeleton_stats.tres" id="2_stats"]
+[ext_resource type="Script" path="res://entities/player/character_visual_3d.gd" id="3_visual"]
+[ext_resource type="PackedScene" path="res://entities/enemies/skeleton_warrior/assets/3d/Skeleton_Warrior.glb" id="4_model"]
+[ext_resource type="PackedScene" path="res://entities/enemies/skeleton_warrior/assets/3d/animations/Rig_Medium_General.glb" id="5_general"]
+[ext_resource type="PackedScene" path="res://entities/enemies/skeleton_warrior/assets/3d/animations/Rig_Medium_MovementBasic.glb" id="6_movement"]
+[ext_resource type="Script" path="res://shared/components/health_component.gd" id="7_health"]
+[ext_resource type="Script" path="res://shared/components/hurtbox_component.gd" id="8_hurtbox"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_enemy"]
+radius = 0.32
+
+[node name="SkeletonWarrior3D" type="Area3D"]
+collision_layer = 4
+collision_mask = 2
+script = ExtResource("1_script")
+stats = ExtResource("2_stats")
+
+[node name="CharacterVisual" type="Node3D" parent="."]
+script = ExtResource("3_visual")
+animation_sources = Array[PackedScene]([ExtResource("5_general"), ExtResource("6_movement")])
+
+[node name="Model" parent="CharacterVisual" instance=ExtResource("4_model")]
+position = Vector3(0, -0.5, 0)
+scale = Vector3(0.5, 0.5, 0.5)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="CharacterVisual"]
+root_node = NodePath("../Model")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("SphereShape3D_enemy")
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("7_health")
+
+[node name="HurtboxComponent" type="Node" parent="."]
+script = ExtResource("8_hurtbox")
+health_component_path = NodePath("../HealthComponent")

@@ -14,7 +14,8 @@ func _ready() -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func apply_hit(damage: int) -> void:
+func apply_hit(damage: int) -> int:
 	hit.emit(damage)
 	if _health != null:
-		_health.damage(damage)
+		return _health.damage(damage)
+	return 0

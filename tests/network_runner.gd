@@ -34,7 +34,7 @@ var _client_ready := false
 var _client_steps: Array[int] = []
 var _reports: Array[Dictionary] = []
 var _effects_signals_connected := false
-var _effects := {"count": -1, "tracer": false, "flash": false}
+var _effects := {"count": -1, "projectile": false, "flash": false}
 
 
 func _ready() -> void:
@@ -278,35 +278,50 @@ func _run_host() -> void:
 	_check(bool(data.get("visible_ok", false)), "client shows only the selected pistol")
 	_check(bool(data.get("persisted", false)), "client preserved both magazines across switches")
 
-	# 12-13. Enemy damage and shot effects replicate from host to client.
-	level.slime.get_node("HealthComponent").setup(100)
+	# 12-13. Enemy damage and projectile effects replicate from host to client.
+	level.enemy.get_node("HealthComponent").setup(100)
 	host_pistol.current_ammo = 12
 	host_pistol._next_fire_time_usec = 0
 	host_player._next_local_fire_time_usec = 0
 	host_player.rotation = Vector3.ZERO
-	var host_effects := {"count": -1, "tracer": false, "flash": false}
+	var expected_enemy_health := 100 - maxi(
+		1,
+		roundi(float(host_pistol.stats.damage) * host_player.damage_multiplier)
+	)
+	var host_effects := {"count": -1, "projectile": false, "flash": false}
 	level.shot_effects_shown.connect(
-		func(_peer_id: int, _weapon_index: int, tracer_count: int) -> void:
-			host_effects["count"] = tracer_count
-			host_effects["tracer"] = not get_tree().get_nodes_in_group(&"shot_tracer").is_empty()
+		func(_peer_id: int, _weapon_index: int, projectile_count: int) -> void:
+			host_effects["count"] = projectile_count
+			host_effects["projectile"] = not get_tree().get_nodes_in_group(
+				&"paper_projectile"
+			).is_empty()
 			host_effects["flash"] = not get_tree().get_nodes_in_group(&"muzzle_flash").is_empty()
 	)
 	data = await _host_step(STEP_ARM_EFFECTS)
-	_check(bool(data.get("armed", false)), "client armed effect listener and slime health")
+	_check(bool(data.get("armed", false)), "client armed effect listener and enemy health")
 	var shot_origin := host_player.camera.global_position
-	var shot_direction := (level.slime.global_position - shot_origin).normalized()
+	var shot_direction := (level.enemy.global_position - shot_origin).normalized()
 	host_player.rotation.y = atan2(-shot_direction.x, -shot_direction.z)
 	level.submit_fire_request(0, shot_direction)
 	_check(int(host_effects["count"]) == 1, "host sees its own shot effect exactly once")
-	_check(bool(host_effects["tracer"]) and bool(host_effects["flash"]),
-		"host creates tracer and muzzle flash locally")
-	_check(_health_of(level.slime) == 99, "host applied exactly one damage to the slime")
+	_check(
+		bool(host_effects["projectile"]) and bool(host_effects["flash"]),
+		"host creates a paper projectile and muzzle flash locally"
+	)
+	var projectile_hit: bool = await _wait_until(
+		func() -> bool: return _health_of(level.enemy) == expected_enemy_health,
+		2.0
+	)
+	_check(projectile_hit, "host applies damage when its projectile hits")
 	_check(host_pistol.current_ammo == 11, "host pistol consumed one round")
 	data = await _host_step(STEP_VERIFY_EFFECTS)
-	_check(int(data.get("slime_health", -1)) == 99, "client slime took exactly one replicated damage")
+	_check(
+		int(data.get("enemy_health", -1)) == expected_enemy_health,
+		"client enemy received one replicated projectile hit"
+	)
 	_check(int(data.get("count", -1)) == 1, "client received the shot effect once")
-	_check(bool(data.get("tracer", false)) and bool(data.get("flash", false)),
-		"client created the tracer and world muzzle flash")
+	_check(bool(data.get("projectile", false)) and bool(data.get("flash", false)),
+		"client created the paper projectile and world muzzle flash")
 
 	# 14. Death and respawn replicate across peers; only the dead peer spectates.
 	level._apply_player_damage.rpc(_client_id, 999)
@@ -467,28 +482,35 @@ func _client_execute_step(level: DemoLevel3D, player: Player3D, step: int) -> Di
 			_check(persisted, "client preserves shotgun and pistol magazines")
 			return {"visible_ok": visible_ok, "persisted": persisted}
 		STEP_ARM_EFFECTS:
-			level.slime.get_node("HealthComponent").setup(100)
-			_effects = {"count": -1, "tracer": false, "flash": false}
+			level.enemy.get_node("HealthComponent").setup(100)
+			_effects = {"count": -1, "projectile": false, "flash": false}
 			if not _effects_signals_connected:
 				_effects_signals_connected = true
 				level.shot_effects_shown.connect(_on_client_shot_effects)
 			return {"armed": true}
 		STEP_VERIFY_EFFECTS:
+			var expected_enemy_health := 100 - maxi(
+				1,
+				roundi(float(pistol.stats.damage) * player.damage_multiplier)
+			)
 			var got_effects := await _wait_until(
 				func() -> bool:
 					return int(_effects["count"]) != -1 \
-						and _health_of(level.slime) == 99,
+						and _health_of(level.enemy) == expected_enemy_health,
 				2.5
 			)
 			_check(got_effects, "client received replicated damage and shot effects")
-			_check(_health_of(level.slime) == 99, "client slime took exactly one damage")
-			_check(int(_effects["count"]) == 1, "client received exactly one tracer effect")
-			_check(bool(_effects["tracer"]) and bool(_effects["flash"]),
-				"client created tracer and world muzzle flash")
+			_check(
+				_health_of(level.enemy) == expected_enemy_health,
+				"client enemy received one replicated projectile hit"
+			)
+			_check(int(_effects["count"]) == 1, "client received exactly one projectile effect")
+			_check(bool(_effects["projectile"]) and bool(_effects["flash"]),
+				"client created paper projectile and world muzzle flash")
 			return {
-				"slime_health": _health_of(level.slime),
+				"enemy_health": _health_of(level.enemy),
 				"count": _effects["count"],
-				"tracer": _effects["tracer"],
+				"projectile": _effects["projectile"],
 				"flash": _effects["flash"],
 			}
 		STEP_VERIFY_RESPAWN:
@@ -523,9 +545,13 @@ func _client_execute_step(level: DemoLevel3D, player: Player3D, step: int) -> Di
 	return {}
 
 
-func _on_client_shot_effects(_peer_id: int, _weapon_index: int, tracer_count: int) -> void:
-	_effects["count"] = tracer_count
-	_effects["tracer"] = not get_tree().get_nodes_in_group(&"shot_tracer").is_empty()
+func _on_client_shot_effects(
+	_peer_id: int,
+	_weapon_index: int,
+	projectile_count: int
+) -> void:
+	_effects["count"] = projectile_count
+	_effects["projectile"] = not get_tree().get_nodes_in_group(&"paper_projectile").is_empty()
 	_effects["flash"] = not get_tree().get_nodes_in_group(&"muzzle_flash").is_empty()
 
 

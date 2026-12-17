@@ -4,12 +4,13 @@ A standalone Godot 4.8 starter for **3D-only games**.
 
 ## What's Included
 
-- All autoload managers (no multiplayer logic)
-- 3D demo: player, coin pickup, slime enemy in a simple arena
-- 3D entities: `Player3D`, `Coin3D`, `Slime3D` with primitive meshes
+- Steam multiplayer with host/join lobbies
+- 3D demo: player and a skeleton enemy in a simple arena
+- Four selectable player characters with rigged KayKit animations
+- 3D entities: `Player3D`, `Coin3D`, and KayKit skeleton enemies
 - Shared components, resource catalogs, UI screens
 - Versioned JSON save system
-- No 2D content, no multiplayer
+- No 2D content
 
 ## Where to Start
 

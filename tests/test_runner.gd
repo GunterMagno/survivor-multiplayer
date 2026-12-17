@@ -1,8 +1,16 @@
 extends Node
 
 const PLAYER_SCENE: PackedScene = preload("res://entities/player/player_3d.tscn")
-const SLIME_SCENE: PackedScene = preload("res://entities/enemies/slime/slime_3d.tscn")
+const ENEMY_SCENE: PackedScene = preload("res://entities/enemies/skeleton_warrior/skeleton_warrior_3d.tscn")
+const SKELETON_SCENES: Array[PackedScene] = [
+	preload("res://entities/enemies/skeleton_warrior/skeleton_warrior_3d.tscn"),
+	preload("res://entities/enemies/skeleton_rogue/skeleton_rogue_3d.tscn"),
+	preload("res://entities/enemies/skeleton_minion/skeleton_minion_3d.tscn"),
+	preload("res://entities/enemies/skeleton_mage/skeleton_mage_3d.tscn"),
+]
 const LEVEL_SCENE: PackedScene = preload("res://gameplay/demo_level/demo_level_3d.tscn")
+const LOBBY_SCENE: PackedScene = preload("res://ui/lobby_menu/lobby_menu.tscn")
+const HUD_SCENE: PackedScene = preload("res://ui/hud/hud.tscn")
 const PISTOL_STATS: WeaponStats = preload("res://data/weapons/pistol_stats.tres")
 const SHOTGUN_STATS: WeaponStats = preload("res://data/weapons/shotgun_stats.tres")
 const MACHINE_GUN_STATS: WeaponStats = preload("res://data/weapons/machine_gun_stats.tres")
@@ -20,10 +28,681 @@ func _ready() -> void:
 
 func _run_all() -> void:
 	_test_input_map()
+	_test_wave_scaling_and_upgrades()
+	await _test_wave_spawn_runtime()
+	await _test_enemy_spacing()
+	await _test_intermission_movement()
+	await _test_solo_upgrade_menu_lifecycle()
+	await _test_medieval_arena()
+	_test_character_selection_rules()
+	await _test_lobby_ui()
+	await _test_hud_ammo()
+	await _test_enemy_scenes()
+	await _test_enemy_attack_animation()
+	await _test_replicated_enemy_attack_animation()
+	await _test_enemy_attack_range()
+	await _test_melee_attack_impact_timing()
+	await _test_ranged_skeleton_attack()
+	await _test_enemy_facing()
+	await _test_enemy_corpse_lifetime()
+	await _test_player_character_scenes()
 	await _test_weapon_state()
 	await _test_weapon_audio_and_stats()
 	await _test_player_loadout()
 	await _test_level_integration()
+	await _test_player_projectile_impact()
+
+
+func _test_enemy_scenes() -> void:
+	_begin("skeleton enemy scenes")
+	for scene in SKELETON_SCENES:
+		var enemy := scene.instantiate() as SkeletonEnemy3D
+		_check(enemy != null, "skeleton scene instantiates")
+		if enemy == null:
+			continue
+		var model := enemy.get_node_or_null("CharacterVisual/Model") as Node3D
+		_check(model != null, "skeleton model is present")
+		if model != null:
+			_check(model.scale.x <= 0.5, "skeleton model is slightly smaller")
+		var collision := enemy.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		_check(collision != null, "skeleton collision shape is present")
+		if collision != null:
+			var body_shape := collision.shape as SphereShape3D
+			_check(body_shape != null and body_shape.radius <= 0.32,
+				"skeleton collision radius matches its smaller model")
+		_check(enemy.get_node_or_null("HealthComponent") is HealthComponent,
+			"skeleton health component is present")
+		_check(enemy.get_node_or_null("CharacterVisual/AnimationPlayer") is AnimationPlayer,
+			"skeleton animation player is present")
+		add_child(enemy)
+		await get_tree().process_frame
+		var visual := enemy.get_node("CharacterVisual") as CharacterVisual3D
+		_check(visual.has_animation(&"Idle_A"), "skeleton idle animation is loaded")
+		_check(visual.has_animation(&"Death_A"), "skeleton death animation is loaded")
+		_check(visual.has_animation(&"Throw"), "skeleton has a usable strike animation")
+		enemy.queue_free()
+		await get_tree().process_frame
+
+
+func _test_enemy_attack_animation() -> void:
+	_begin("enemy attack animation")
+	var enemy := ENEMY_SCENE.instantiate() as SkeletonEnemy3D
+	var player := PLAYER_SCENE.instantiate() as Player3D
+	add_child(enemy)
+	add_child(player)
+	await get_tree().process_frame
+	enemy.position = Vector3(0.0, 0.5, 0.0)
+	player.position = Vector3(0.0, 0.6, 0.7)
+	enemy.activate()
+
+	var attack_started: bool = await _wait_until(
+		func() -> bool:
+			return (
+				enemy.state == SkeletonEnemy3D.State.ATTACK
+				and enemy.get_node("CharacterVisual/AnimationPlayer").current_animation == &"Throw"
+			),
+		1.0
+	)
+	_check(attack_started, "enemy plays a strike animation while attacking")
+	enemy.queue_free()
+	player.queue_free()
+	await get_tree().process_frame
+
+
+func _test_replicated_enemy_attack_animation() -> void:
+	_begin("replicated enemy attack animation")
+	var enemy := ENEMY_SCENE.instantiate() as SkeletonEnemy3D
+	enemy.set_multiplayer_authority(2)
+	add_child(enemy)
+	await get_tree().process_frame
+	enemy.activate()
+	enemy.call("_receive_enemy_attack")
+	var animation_player := enemy.get_node("CharacterVisual/AnimationPlayer") as AnimationPlayer
+	_check(
+		animation_player.current_animation == &"Throw",
+		"remote enemy plays a replicated attack event"
+	)
+	_check(
+		await _wait_until(
+			func() -> bool: return animation_player.current_animation != &"Throw",
+			2.0
+		),
+		"remote strike animation completes before the next attack"
+	)
+	enemy.call("_receive_enemy_attack")
+	_check(
+		animation_player.current_animation == &"Throw",
+		"repeated attacks replay the strike animation on remote clients"
+	)
+	enemy.queue_free()
+	await get_tree().process_frame
+
+
+func _test_enemy_attack_range() -> void:
+	_begin("enemy attack range")
+	var enemy := ENEMY_SCENE.instantiate() as SkeletonEnemy3D
+	var player := PLAYER_SCENE.instantiate() as Player3D
+	var hits := [0]
+	enemy.touched_player.connect(func(_body: Node, _damage: int) -> void: hits[0] += 1)
+	add_child(enemy)
+	add_child(player)
+	await get_tree().process_frame
+	enemy.position = Vector3(0.0, 0.5, 0.0)
+	player.position = Vector3(0.0, 0.6, 1.0)
+	var visual := enemy.get_node("CharacterVisual") as CharacterVisual3D
+	var attack_duration := visual.get_animation_duration(&"Throw")
+	enemy.activate()
+	await get_tree().create_timer(0.1).timeout
+	_check(hits[0] == 0, "enemy does not hit before reaching the player's contact range")
+
+	player.position = Vector3(0.0, 0.6, 0.7)
+	var attack_reached: bool = await _wait_until(
+		func() -> bool: return hits[0] > 0,
+		maxf(1.0, attack_duration)
+	)
+	_check(attack_reached, "enemy hits once it reaches contact range")
+	enemy.queue_free()
+	player.queue_free()
+	await get_tree().process_frame
+
+
+func _test_enemy_facing() -> void:
+	_begin("enemy facing")
+	var enemy := ENEMY_SCENE.instantiate() as SkeletonEnemy3D
+	var player := PLAYER_SCENE.instantiate() as Player3D
+	enemy.rotation.y = PI
+	add_child(enemy)
+	add_child(player)
+	await get_tree().process_frame
+	enemy.position = Vector3(0.0, 0.5, 0.0)
+	player.position = Vector3(0.0, 0.6, 0.7)
+	enemy.activate()
+	await get_tree().process_frame
+
+	var model := enemy.get_node("CharacterVisual/Model") as Node3D
+	var direction := player.global_position - model.global_position
+	direction.y = 0.0
+	var facing := model.global_basis.z.normalized()
+	_check(facing.dot(direction.normalized()) > 0.9, "enemy model faces its target while attacking")
+	enemy.queue_free()
+	player.queue_free()
+	await get_tree().process_frame
+
+
+func _test_melee_attack_impact_timing() -> void:
+	_begin("melee attack impact timing")
+	var enemy := ENEMY_SCENE.instantiate() as SkeletonEnemy3D
+	var player := PLAYER_SCENE.instantiate() as Player3D
+	var hits := [0]
+	enemy.touched_player.connect(func(_body: Node, _damage: int) -> void: hits[0] += 1)
+	add_child(enemy)
+	add_child(player)
+	await get_tree().process_frame
+	enemy.position = Vector3(0.0, 0.5, 0.0)
+	player.position = Vector3(0.0, 0.6, 0.7)
+	var visual := enemy.get_node("CharacterVisual") as CharacterVisual3D
+	var attack_duration := visual.get_animation_duration(&"Throw")
+	enemy.activate()
+
+	await get_tree().create_timer(attack_duration * 0.7).timeout
+	_check(hits[0] == 0, "melee attack does not deal damage during its wind-up")
+	var target_hit: bool = await _wait_until(
+		func() -> bool: return hits[0] > 0,
+		maxf(0.5, attack_duration * 0.5)
+	)
+	_check(target_hit, "melee attack deals damage near the end of its animation")
+	enemy.queue_free()
+	player.queue_free()
+	await get_tree().process_frame
+
+
+func _test_ranged_skeleton_attack() -> void:
+	_begin("ranged skeleton attack")
+	var enemy := SKELETON_SCENES[3].instantiate() as SkeletonEnemy3D
+	var player := PLAYER_SCENE.instantiate() as Player3D
+	var hits := [0]
+	enemy.touched_player.connect(func(_body: Node, _damage: int) -> void: hits[0] += 1)
+	add_child(enemy)
+	add_child(player)
+	await get_tree().process_frame
+	enemy.position = Vector3(0.0, 0.5, 0.0)
+	player.position = Vector3(0.0, 0.6, 5.0)
+	var visual := enemy.get_node("CharacterVisual") as CharacterVisual3D
+	var attack_duration := visual.get_animation_duration(&"Throw")
+	_check(attack_duration > 0.0, "ranged attack has a timed throw animation")
+	enemy.activate()
+
+	var attack_started: bool = await _wait_until(
+		func() -> bool:
+			return (
+				enemy.state == SkeletonEnemy3D.State.ATTACK
+				and visual.animation_player.current_animation == &"Throw"
+			),
+		1.0
+	)
+	_check(attack_started, "ranged skeleton throws at its target from five meters away")
+	await get_tree().create_timer(attack_duration * 0.7).timeout
+	_check(hits[0] == 0, "ranged attack does not deal damage during its wind-up")
+	var projectile_seen: bool = await _wait_until(
+		func() -> bool: return not get_tree().get_nodes_in_group(&"paper_projectile").is_empty(),
+		1.0
+	)
+	_check(projectile_seen, "mage launches a visible projectile before dealing damage")
+	if projectile_seen:
+		var projectile := get_tree().get_nodes_in_group(&"paper_projectile")[0] as PaperProjectile3D
+		_check(
+			projectile.appearance == PaperProjectile3D.Appearance.ORIGAMI_STAR,
+			"mage projectile has the origami-star appearance"
+		)
+	_check(hits[0] == 0, "mage projectile must travel before it can hit")
+	var target_hit: bool = await _wait_until(func() -> bool: return hits[0] > 0, 3.0)
+	_check(target_hit, "ranged skeleton damages its target when the projectile hits")
+	enemy.queue_free()
+	player.queue_free()
+	await get_tree().process_frame
+
+
+func _test_enemy_corpse_lifetime() -> void:
+	_begin("enemy corpse lifetime")
+	var enemy := ENEMY_SCENE.instantiate() as SkeletonEnemy3D
+	enemy.corpse_lifetime = 0.1
+	var enemy_ref: WeakRef = weakref(enemy)
+	var death_pose_reached := [false]
+	enemy.death_pose_reached.connect(func() -> void: death_pose_reached[0] = true)
+	add_child(enemy)
+	await get_tree().process_frame
+	enemy.get_node("HealthComponent").damage(999)
+
+	_check(
+		await _wait_until(func() -> bool: return death_pose_reached[0], 5.0),
+		"enemy finishes its death animation"
+	)
+	if death_pose_reached[0]:
+		_check(is_instance_valid(enemy), "enemy remains after reaching its death pose")
+		var animation_player := enemy.get_node("CharacterVisual/AnimationPlayer") as AnimationPlayer
+		await get_tree().process_frame
+		var death_animation: Animation = animation_player.get_animation(&"Death_A")
+		_check(
+			not animation_player.is_playing()
+			and animation_player.current_animation_position >= death_animation.length - 0.01,
+			"corpse holds the final death-animation frame (%.3f/%.3f)"
+			% [
+				animation_player.current_animation_position,
+				death_animation.length,
+			]
+		)
+		_check(
+			await _wait_until(func() -> bool: return enemy_ref.get_ref() == null, 1.0),
+			"corpse is removed after its lifetime"
+		)
+
+
+func _test_wave_scaling_and_upgrades() -> void:
+	_begin("wave scaling and upgrades")
+	_check(EnemySpawn.calculate_enemy_count(1, 1) == 5, "first solo wave spawns five enemies")
+	_check(EnemySpawn.calculate_enemy_count(3, 2) == 10,
+		"enemy count scales with wave and player count")
+	_check(EnemySpawn.calculate_enemy_health(50, 2, 2) == 61,
+		"enemy health scales with wave and player count")
+
+	var random := RandomNumberGenerator.new()
+	random.seed = 12345
+	var options := WaveUpgradeCatalog.roll_options({}, random)
+	_check(options.size() == WaveUpgradeCatalog.OPTION_COUNT, "three upgrade choices are offered")
+	var offered_ids := {}
+	for option in options:
+		offered_ids[String(option["id"])] = true
+	_check(offered_ids.size() == options.size(), "upgrade choices are distinct")
+	_check(
+		WaveUpgradeCatalog.roll_options({"vitality": 15}, random).size()
+		== WaveUpgradeCatalog.OPTION_COUNT,
+		"maxed upgrades are excluded without exhausting the choice pool"
+	)
+	_check(GameSession.new().max_health == 100, "new sessions default to 100 health")
+
+
+func _test_wave_spawn_runtime() -> void:
+	_begin("wave spawn runtime")
+	GameManager.session = GameSession.new()
+	GameManager.session.reset(&"demo_3d", 100, [0.0, 0.6, 0.0])
+	var level := LEVEL_SCENE.instantiate() as DemoLevel3D
+	level.auto_start_waves = false
+	await get_tree().process_frame
+	get_tree().root.add_child(level)
+	level.enemy_spawn.spawn_interval = 0.0
+	var player_ready: bool = await _wait_until(
+		func() -> bool: return level._local_player != null,
+		1.5
+	)
+	_check(player_ready, "wave arena spawns its offline player")
+	if not player_ready:
+		level.queue_free()
+		return
+
+	await level.enemy_spawn.begin_wave(1, 1)
+	_check(level.enemy_spawn.get_active_enemy_count() == 5,
+		"first wave tracks all five spawned enemies")
+	var enemy_chasing: bool = await _wait_until(
+		func() -> bool: return level.enemy.state == SkeletonEnemy3D.State.CHASE,
+		1.0
+	)
+	_check(enemy_chasing, "spawned skeleton enters the chase state")
+	var navigation_agent := level.enemy.get_node_or_null("NavigationAgent3D") as NavigationAgent3D
+	_check(navigation_agent != null, "skeleton has a navigation agent for path following")
+	if navigation_agent != null:
+		level.enemy.position = Vector3(-8.0, 0.5, 0.0)
+		level._local_player.position = Vector3(8.0, 0.6, 8.0)
+		var map := navigation_agent.get_navigation_map()
+		var map_ready: bool = await _wait_until(
+			func() -> bool: return NavigationServer3D.map_get_iteration_id(map) > 0,
+			2.0
+		)
+		_check(map_ready, "arena navigation map is synchronized")
+		var path := NavigationServer3D.map_get_path(
+			map,
+			Vector3(-8.0, 0.0, 0.0),
+			Vector3(8.0, 0.0, 8.0),
+			true,
+			navigation_agent.navigation_layers
+		)
+		_check(
+			path.size() > 2,
+			"navigation map routes around the central pillar (path size %d: %s)"
+			% [path.size(), path]
+		)
+		var avoids_pillar := true
+		for point in path:
+			if point.x > 2.0 and point.x < 6.0 and point.z > 2.0 and point.z < 6.0:
+				avoids_pillar = false
+				break
+		_check(avoids_pillar, "navigation route stays outside the central pillar")
+		var agent_path_ready: bool = await _wait_until(
+			func() -> bool: return navigation_agent.get_current_navigation_path().size() > 2,
+			2.0
+		)
+		_check(agent_path_ready, "enemy navigation agent follows the obstacle-avoiding route")
+		if agent_path_ready:
+			var start_position := level.enemy.global_position
+			var advanced: bool = await _wait_until(
+				func() -> bool:
+					return level.enemy.global_position.distance_to(start_position) > 0.1,
+				1.0
+			)
+			_check(
+				advanced,
+				"enemy advances along its navigation path (state=%s authority=%s finished=%s pos=%s target=%s)"
+				% [
+					level.enemy.state,
+					level.enemy.is_multiplayer_authority(),
+					navigation_agent.is_navigation_finished(),
+					level.enemy.global_position,
+					navigation_agent.target_position,
+				]
+			)
+	level.queue_free()
+	await get_tree().process_frame
+
+
+func _test_enemy_spacing() -> void:
+	_begin("enemy spacing")
+	GameManager.session = GameSession.new()
+	GameManager.session.reset(&"demo_3d", 100, [0.0, 0.6, 0.0])
+	var level := LEVEL_SCENE.instantiate() as DemoLevel3D
+	level.auto_start_waves = false
+	get_tree().root.add_child(level)
+	level.enemy_spawn.spawn_interval = 0.0
+	var player_ready: bool = await _wait_until(
+		func() -> bool: return level._local_player != null,
+		1.5
+	)
+	_check(player_ready, "arena spawns a player for the crowd-spacing test")
+	if not player_ready:
+		level.queue_free()
+		return
+
+	await level.enemy_spawn.begin_wave(1, 1)
+	var enemies: Array[SkeletonEnemy3D] = [level.enemy]
+	for child in level.enemy_spawn.get_node("EnemyInstances").get_children():
+		var spawned := child as SkeletonEnemy3D
+		if spawned != null:
+			enemies.append(spawned)
+	var navigation_agent := level.enemy.get_node("NavigationAgent3D") as NavigationAgent3D
+	var map := navigation_agent.get_navigation_map()
+	_check(
+		await _wait_until(
+			func() -> bool: return NavigationServer3D.map_get_iteration_id(map) > 0,
+			2.0
+		),
+		"navigation is ready before enemies converge"
+	)
+	level._local_player.position = Vector3(0.0, 0.6, 0.0)
+	level._local_player.health.setup(100000)
+	for index in range(enemies.size()):
+		enemies[index].position = Vector3(2.5 + float(index), 0.5, 0.0)
+
+	var all_nearby: bool = await _wait_until(
+		func() -> bool:
+			for enemy in enemies:
+				var distance := enemy.global_position.distance_to(level._local_player.global_position)
+				if enemy.attack_range > 1.1:
+					if distance < 1.1 or distance > enemy.attack_range + 0.5:
+						return false
+				elif distance > 1.1:
+					return false
+			return true,
+		5.0
+	)
+	var enemy_positions := PackedStringArray()
+	for enemy in enemies:
+		enemy_positions.append("%s:%s" % [enemy.state, enemy.global_position])
+	_check(
+		all_nearby,
+		"melee enemies converge while ranged enemies keep distance (%s)"
+		% ", ".join(enemy_positions)
+	)
+	var closest_pair_distance := INF
+	for first_index in range(enemies.size()):
+		for second_index in range(first_index + 1, enemies.size()):
+			closest_pair_distance = minf(
+				closest_pair_distance,
+				enemies[first_index].global_position.distance_to(
+					enemies[second_index].global_position
+				)
+			)
+	_check(
+		closest_pair_distance >= 0.55,
+		"enemies keep their bodies separated (minimum %.3f)" % closest_pair_distance
+	)
+	level.queue_free()
+	await get_tree().process_frame
+
+
+func _test_intermission_movement() -> void:
+	_begin("intermission movement")
+	GameManager.session = GameSession.new()
+	GameManager.session.reset(&"demo_3d", 100, [0.0, 0.6, 0.0])
+	var level := LEVEL_SCENE.instantiate() as DemoLevel3D
+	level.auto_start_waves = false
+	get_tree().root.add_child(level)
+	var player_ready: bool = await _wait_until(
+		func() -> bool: return level._local_player != null,
+		1.5
+	)
+	_check(player_ready, "arena spawns a player for the intermission")
+	if not player_ready:
+		level.queue_free()
+		return
+
+	level.wave_manager._receive_wave_state(
+		1, WaveManager.Phase.INTERMISSION, 0
+	)
+	var start_position := level._local_player.global_position
+	Input.action_press(&"ui_up")
+	await get_tree().create_timer(0.2).timeout
+	Input.action_release(&"ui_up")
+	_check(
+		level._local_player.global_position.distance_to(start_position) > 0.1,
+		"player can move while waiting for other upgrade choices"
+	)
+	level.wave_manager.phase = WaveManager.Phase.IDLE
+	level.queue_free()
+	await get_tree().process_frame
+
+
+func _test_solo_upgrade_menu_lifecycle() -> void:
+	_begin("solo upgrade menu lifecycle")
+	GameManager.session = GameSession.new()
+	GameManager.session.reset(&"demo_3d", 100, [0.0, 0.6, 0.0])
+	var level := LEVEL_SCENE.instantiate() as DemoLevel3D
+	level.auto_start_waves = false
+	get_tree().root.add_child(level)
+	var player_ready: bool = await _wait_until(
+		func() -> bool: return level._local_player != null,
+		1.5
+	)
+	_check(player_ready, "arena spawns a player before the upgrade choice")
+	if not player_ready:
+		level.queue_free()
+		return
+
+	if DisplayServer.get_name() != "headless":
+		_check(
+			Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED,
+			"gameplay captures the pointer before showing upgrade options"
+		)
+	level.wave_manager.phase = WaveManager.Phase.ACTIVE
+	level.wave_manager.current_wave = 1
+	level.enemy_spawn.wave_cleared.emit()
+	var menu := UIManager.get_screen(&"upgrade_menu") as UpgradeMenu
+	_check(menu != null, "wave completion opens the upgrade menu")
+	if DisplayServer.get_name() != "headless":
+		_check(
+			Input.get_mouse_mode() == Input.MOUSE_MODE_VISIBLE,
+			"upgrade menu shows the pointer"
+		)
+	if menu != null:
+		var choices := menu.get_node("Panel/VBox/Options") as HBoxContainer
+		var first_choice := choices.get_child(0) as Button
+		first_choice.pressed.emit()
+		await get_tree().process_frame
+		_check(
+			level.wave_manager.phase == WaveManager.Phase.COUNTDOWN,
+			"solo selection immediately starts the next-wave countdown"
+		)
+		_check(UIManager.get_screen(&"upgrade_menu") == null,
+			"upgrade menu closes once every player has chosen")
+		_check(
+			not level._local_player.controls_locked,
+			"player camera and controls are released once the choice is complete"
+		)
+		if DisplayServer.get_name() != "headless":
+			_check(
+				Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED,
+				"closing the upgrade menu recaptures the pointer"
+			)
+
+	level.wave_manager.phase = WaveManager.Phase.IDLE
+	UIManager.hide_screen(&"upgrade_menu")
+	level.queue_free()
+	await get_tree().process_frame
+
+
+func _test_medieval_arena() -> void:
+	_begin("medieval arena")
+	var level := LEVEL_SCENE.instantiate() as DemoLevel3D
+	level.auto_start_waves = false
+	get_tree().root.add_child(level)
+	await get_tree().process_frame
+
+	var world := level.get_node_or_null("WorldArt") as Node3D
+	_check(world != null, "arena includes its medieval environment")
+	if world != null:
+		var floor_tiles := world.get_node_or_null("HexTiles") as Node3D
+		var structures := world.get_node_or_null("Structures") as Node3D
+		var forest := world.get_node_or_null("Forest") as Node3D
+		_check(floor_tiles != null and floor_tiles.get_child_count() >= 50,
+			"hex terrain covers the combat arena")
+		_check(structures != null and structures.get_child_count() >= 5,
+			"the arena has multiple medieval buildings")
+		_check(forest != null and forest.get_child_count() >= 15,
+			"forest decorations frame the playable area")
+
+	level.queue_free()
+	await get_tree().process_frame
+
+
+func _test_character_selection_rules() -> void:
+	_begin("character selection rules")
+	var selections := {10: "knight"}
+	_check(
+		PlayerCharacterCatalog.is_character_available("knight", selections, 10),
+		"the current owner can keep their character"
+	)
+	_check(
+		not PlayerCharacterCatalog.is_character_available("knight", selections, 11),
+		"another peer cannot claim a reserved character"
+	)
+	_check(
+		PlayerCharacterCatalog.is_character_available("mage", selections, 11),
+		"another unreserved character can be selected"
+	)
+	_check(
+		not PlayerCharacterCatalog.is_character_available("ranger", selections, 11),
+		"characters outside the playable set are rejected"
+	)
+
+
+func _test_lobby_ui() -> void:
+	_begin("lobby UI")
+	var was_active := NetworkManager._active
+	NetworkManager._active = true
+	var lobby := LOBBY_SCENE.instantiate() as Control
+	add_child(lobby)
+	await get_tree().process_frame
+
+	var choices := lobby.get_node("Menu/CharacterSection/CharacterChoices") as GridContainer
+	_check(choices.get_child_count() == 4, "all playable character choices are shown")
+	for button in choices.get_children():
+		_check(button is Button, "character choice is a button")
+		if button is Button:
+			_check(not button.disabled, "character choice is enabled in an active lobby")
+			_check(button.pressed.get_connections().size() > 0,
+				"character choice responds to presses")
+
+	for path in [
+		"Menu/CopyIdButton",
+		"Menu/InviteFriendButton",
+		"Menu/StartGameButton",
+		"Menu/MenuButton",
+	]:
+		var button := lobby.get_node(path) as Button
+		_check(button.pressed.get_connections().size() > 0, "%s responds to presses" % path)
+
+	lobby.queue_free()
+	await get_tree().process_frame
+	NetworkManager._active = was_active
+
+
+func _test_hud_ammo() -> void:
+	_begin("HUD selected weapon ammo")
+	var hud := HUD_SCENE.instantiate() as Control
+	add_child(hud)
+	await get_tree().process_frame
+	var player := PLAYER_SCENE.instantiate() as Player3D
+	add_child(player)
+	await get_tree().process_frame
+	SignalBus.emit_signal(&"local_player_ready", player)
+
+	var ammo_label := hud.get_node_or_null("Panel/VBox/AmmoLabel") as Label
+	_check(ammo_label != null, "HUD includes a selected-weapon ammo label")
+	if ammo_label == null:
+		player.queue_free()
+		hud.queue_free()
+		await get_tree().process_frame
+		return
+
+	var pistol := player.get_current_weapon()
+	_check(
+		ammo_label.text.contains(pistol.stats.display_name)
+		and ammo_label.text.contains("%d / %d" % [pistol.current_ammo, pistol.stats.magazine_size]),
+		"HUD shows the equipped pistol magazine"
+	)
+	pistol.try_fire()
+	_check(
+		ammo_label.text.contains("%d / %d" % [pistol.current_ammo, pistol.stats.magazine_size]),
+		"HUD updates as the equipped weapon spends ammo"
+	)
+
+	player.select_weapon(1)
+	var shotgun := player.get_current_weapon()
+	_check(
+		ammo_label.text.contains(shotgun.stats.display_name)
+		and ammo_label.text.contains("%d / %d" % [shotgun.current_ammo, shotgun.stats.magazine_size]),
+		"HUD switches to the newly equipped weapon's magazine"
+	)
+	hud.queue_free()
+	player.queue_free()
+	await get_tree().process_frame
+
+
+func _test_player_character_scenes() -> void:
+	_begin("playable character scenes")
+	for character_id in PlayerCharacterCatalog.CHARACTER_IDS:
+		var scene := PlayerCharacterCatalog.get_character_scene(character_id)
+		_check(scene != null, "%s scene exists" % character_id)
+		if scene == null:
+			continue
+		var visual := scene.instantiate() as CharacterVisual3D
+		_check(visual != null, "%s scene has a visual controller" % character_id)
+		if visual == null:
+			continue
+		add_child(visual)
+		await get_tree().process_frame
+		_check(visual.has_animation(&"Idle_A"), "%s idle animation is loaded" % character_id)
+		_check(visual.has_animation(&"Running_A"), "%s running animation is loaded" % character_id)
+		_check(visual.has_animation(&"Use_Item"), "%s action animation is loaded" % character_id)
+		visual.queue_free()
+		await get_tree().process_frame
 
 
 func _begin(name: String) -> void:
@@ -339,6 +1018,8 @@ func _test_level_integration() -> void:
 
 	var level := LEVEL_SCENE.instantiate() as DemoLevel3D
 	level.name = "DemoLevel3DTest"
+	level.auto_start_waves = false
+	await get_tree().process_frame
 	get_tree().root.add_child(level)
 	get_tree().current_scene = level
 	await _wait_until(func() -> bool: return level._local_player != null, 1.5)
@@ -358,8 +1039,8 @@ func _test_level_integration() -> void:
 
 	var effect_log := {"count": -1, "weapon": -1}
 	level.shot_effects_shown.connect(
-		func(_peer_id: int, weapon_index: int, tracer_count: int) -> void:
-			effect_log["count"] = tracer_count
+		func(_peer_id: int, weapon_index: int, projectile_count: int) -> void:
+			effect_log["count"] = projectile_count
 			effect_log["weapon"] = weapon_index
 	)
 
@@ -373,31 +1054,39 @@ func _test_level_integration() -> void:
 			"player muzzle position comes from the weapon marker")
 	_check(muzzle_pos.distance_to(player.camera.global_position) > 0.1,
 		"weapon muzzle is offset from the player camera center")
-	level.slime.get_node("HealthComponent").setup(100)
-	var slime_hp_before: int = level.slime.get_node("HealthComponent").current_health
+	level.enemy.get_node("HealthComponent").setup(100)
+	var enemy_hp_before: int = level.enemy.get_node("HealthComponent").current_health
 	_send_action(player, &"shoot")
 	_check(pistol.current_ammo == PISTOL_STATS.magazine_size - 1, "fire input consumes one pistol round")
-	_check(effect_log["count"] == 1, "pistol shot reports one tracer")
-	_check(get_tree().get_nodes_in_group(&"shot_tracer").size() == 1, "pistol shot creates a tracer node")
+	_check(effect_log["count"] == 1, "pistol shot reports one projectile")
+	_check(
+		get_tree().get_nodes_in_group(&"paper_projectile").size() == 1,
+		"pistol shot creates a paper projectile"
+	)
 	var flash_nodes := get_tree().get_nodes_in_group(&"muzzle_flash")
 	_check(not flash_nodes.is_empty(), "pistol shot creates a muzzle flash")
 	if not flash_nodes.is_empty():
 		var world_flash := flash_nodes[0] as Node3D
 		_check(world_flash != null and world_flash.global_position.distance_to(muzzle_pos) < 0.01,
 			"world muzzle flash spawns at the weapon muzzle")
-	_check(level.slime.get_node("HealthComponent").current_health == slime_hp_before,
-		"shooting away from the slime does not damage it")
-	var tracer_nodes := get_tree().get_nodes_in_group(&"shot_tracer")
-	if not tracer_nodes.is_empty():
-		_check(tracer_nodes[0] is ShotTracer and not (tracer_nodes[0] is CollisionObject3D),
-			"tracer has no physics body and cannot deal damage")
-		var tracer := tracer_nodes[0] as ShotTracer
-		if tracer != null:
-			_check(tracer.start_point.distance_to(muzzle_pos) < 0.01,
-				"tracer starts at the weapon muzzle instead of the camera center")
-	for tracer in tracer_nodes:
-		if is_instance_valid(tracer):
-			tracer.queue_free()
+	_check(level.enemy.get_node("HealthComponent").current_health == enemy_hp_before,
+		"shooting away from the enemy does not damage it")
+	var projectile_nodes := get_tree().get_nodes_in_group(&"paper_projectile")
+	if not projectile_nodes.is_empty():
+		_check(
+			projectile_nodes[0] is PaperProjectile3D
+			and not (projectile_nodes[0] is CollisionObject3D),
+			"paper projectile uses swept collision without a physics body"
+		)
+		var projectile := projectile_nodes[0] as PaperProjectile3D
+		if projectile != null:
+			_check(
+				projectile.global_position.distance_to(muzzle_pos) < 0.01,
+				"paper projectile starts at the weapon muzzle"
+			)
+	for projectile in projectile_nodes:
+		if is_instance_valid(projectile):
+			projectile.queue_free()
 
 	# Immediate second fire is blocked by local cadence.
 	_send_action(player, &"shoot")
@@ -432,7 +1121,7 @@ func _test_level_integration() -> void:
 	_check(player.get_weapon(1).current_ammo == SHOTGUN_STATS.magazine_size - 1,
 		"one shotgun shot consumes one shell")
 	_check(effect_log["count"] == SHOTGUN_STATS.pellet_count,
-		"shotgun shot reports one tracer per pellet")
+		"shotgun shot reports one projectile per pellet")
 	_send_action(player, &"weapon_3")
 	_check(player.current_weapon_index == 2, "weapon_3 input selects the machine gun")
 	_check(not pistol.visible and not player.get_weapon(1).visible and player.get_weapon(2).visible,
@@ -447,20 +1136,20 @@ func _test_level_integration() -> void:
 		"shotgun magazine persisted across switches")
 
 	# Hitscan geometry: wall blocking, enemy damage, penetration, player exclusion.
-	var orig_slime_pos := level.slime.position
-	var orig_slime_health: int = level.slime.get_node("HealthComponent").current_health
-	var slime1 := level.slime
-	var slime2 := SLIME_SCENE.instantiate() as Slime3D
-	var slime3 := SLIME_SCENE.instantiate() as Slime3D
-	slime2.name = "TestSlime2"
-	slime3.name = "TestSlime3"
-	level.add_child(slime2)
-	level.add_child(slime3)
-	slime1.position = Vector3(0.0, 0.5, -4.0)
-	slime2.position = Vector3(0.0, 0.5, -8.0)
-	slime3.position = Vector3(0.0, 0.5, -12.0)
-	for slime in [slime1, slime2, slime3]:
-		slime.get_node("HealthComponent").setup(100)
+	var orig_enemy_pos := level.enemy.position
+	var orig_enemy_health: int = level.enemy.get_node("HealthComponent").current_health
+	var enemy1 := level.enemy
+	var enemy2 := ENEMY_SCENE.instantiate() as SkeletonWarrior3D
+	var enemy3 := ENEMY_SCENE.instantiate() as SkeletonWarrior3D
+	enemy2.name = "TestEnemy2"
+	enemy3.name = "TestEnemy3"
+	level.add_child(enemy2)
+	level.add_child(enemy3)
+	enemy1.position = Vector3(0.0, 0.5, -4.0)
+	enemy2.position = Vector3(0.0, 0.5, -8.0)
+	enemy3.position = Vector3(0.0, 0.5, -12.0)
+	for enemy in [enemy1, enemy2, enemy3]:
+		enemy.get_node("HealthComponent").setup(100)
 	await _wait_physics_frame()
 	await _wait_physics_frame()
 
@@ -470,64 +1159,86 @@ func _test_level_integration() -> void:
 	await _wait_physics_frame()
 	var end_pos := level._apply_hitscan(player, ray_origin, ray_dir, 50.0, 5, 5)
 	_check(end_pos.z > -2.1 and end_pos.z < -1.5, "wall blocks the hitscan at its surface")
-	_check(_health_of(slime1) == 100 and _health_of(slime2) == 100 and _health_of(slime3) == 100,
+	_check(_health_of(enemy1) == 100 and _health_of(enemy2) == 100 and _health_of(enemy3) == 100,
 		"wall blocks damage even with penetration")
 	await _free_node(wall)
 
-	for slime in [slime1, slime2, slime3]:
-		slime.get_node("HealthComponent").setup(100)
+	for enemy in [enemy1, enemy2, enemy3]:
+		enemy.get_node("HealthComponent").setup(100)
 	end_pos = level._apply_hitscan(player, ray_origin, ray_dir, 50.0, 5, 0)
-	_check(_health_of(slime1) == 95 and _health_of(slime2) == 100 and _health_of(slime3) == 100,
+	_check(_health_of(enemy1) == 95 and _health_of(enemy2) == 100 and _health_of(enemy3) == 100,
 		"penetration 0 stops at the first enemy")
 	_check(end_pos.z > -4.0, "penetration 0 ends at the first enemy")
 
-	for slime in [slime1, slime2, slime3]:
-		slime.get_node("HealthComponent").setup(100)
+	for enemy in [enemy1, enemy2, enemy3]:
+		enemy.get_node("HealthComponent").setup(100)
 	end_pos = level._apply_hitscan(player, ray_origin, ray_dir, 50.0, 5, 1)
-	_check(_health_of(slime1) == 95 and _health_of(slime2) == 95 and _health_of(slime3) == 100,
+	_check(_health_of(enemy1) == 95 and _health_of(enemy2) == 95 and _health_of(enemy3) == 100,
 		"penetration 1 passes through exactly one enemy")
 	_check(end_pos.z > -8.0, "penetration 1 ends at the second enemy")
 
-	for slime in [slime1, slime2, slime3]:
-		slime.get_node("HealthComponent").setup(100)
+	for enemy in [enemy1, enemy2, enemy3]:
+		enemy.get_node("HealthComponent").setup(100)
 	end_pos = level._apply_hitscan(player, ray_origin, ray_dir, 50.0, 5, 2)
-	_check(_health_of(slime1) == 95 and _health_of(slime2) == 95 and _health_of(slime3) == 95,
+	_check(_health_of(enemy1) == 95 and _health_of(enemy2) == 95 and _health_of(enemy3) == 95,
 		"penetration 2 passes through two enemies and damages each once")
 
-	for slime in [slime1, slime2, slime3]:
-		slime.get_node("HealthComponent").setup(100)
+	for enemy in [enemy1, enemy2, enemy3]:
+		enemy.get_node("HealthComponent").setup(100)
 	var mid_wall := _make_wall(level, Vector3(0.0, 0.6, -6.0))
 	await _wait_physics_frame()
 	end_pos = level._apply_hitscan(player, ray_origin, ray_dir, 50.0, 5, 5)
-	_check(_health_of(slime1) == 95 and _health_of(slime2) == 100 and _health_of(slime3) == 100,
+	_check(_health_of(enemy1) == 95 and _health_of(enemy2) == 100 and _health_of(enemy3) == 100,
 		"penetration never passes through a wall")
 	_check(end_pos.z > -6.1 and end_pos.z < -5.5, "ray ends at the wall behind an enemy")
 	await _free_node(mid_wall)
 
 	# The server applies penetration from its own player copy, not the request.
-	for slime in [slime1, slime2, slime3]:
-		slime.get_node("HealthComponent").setup(100)
+	for projectile in get_tree().get_nodes_in_group(&"paper_projectile"):
+		projectile.queue_free()
+	await get_tree().process_frame
+	await _wait_physics_frame()
+	for enemy in [enemy1, enemy2, enemy3]:
+		enemy.get_node("HealthComponent").setup(100)
 	player.position = Vector3(0.0, 0.6, 0.0)
 	player.rotation = Vector3.ZERO
 	player.penetration = 2
 	pistol = player.get_weapon(0)
+	var expected_enemy_health := 100 - maxi(
+		1,
+		roundi(float(pistol.stats.damage) * player.damage_multiplier)
+	)
 	pistol.current_ammo = PISTOL_STATS.magazine_size
 	pistol.is_reloading = false
 	pistol._reload_time_remaining = 0.0
 	pistol._next_fire_time_usec = 0
 	await _wait_physics_frame()
 	level._process_fire_request(1, 0, ray_dir)
-	_check(_health_of(slime1) == 99 and _health_of(slime2) == 99 and _health_of(slime3) == 99,
-		"server fire request applies the server-side penetration value")
+	_check(
+		_health_of(enemy1) == 100
+		and _health_of(enemy2) == 100
+		and _health_of(enemy3) == 100,
+		"server fire request waits for the projectile to reach an enemy"
+	)
+	var penetration_hit: bool = await _wait_until(
+		func() -> bool:
+			return (
+				_health_of(enemy1) == expected_enemy_health
+				and _health_of(enemy2) == expected_enemy_health
+				and _health_of(enemy3) == expected_enemy_health
+			),
+		2.0
+	)
+	_check(penetration_hit, "server projectile applies penetration on impact")
 	_check(pistol.current_ammo == PISTOL_STATS.magazine_size - 1,
 		"penetrating server shot consumes one round")
 	player.penetration = 0
 
-	# Players are excluded from hitscan: a friendly between shooter and slime is not hit.
-	await _free_node(slime2)
-	await _free_node(slime3)
-	slime1.position = Vector3(0.0, 0.5, -6.0)
-	slime1.get_node("HealthComponent").setup(100)
+	# Players are excluded from hitscan: a friendly between shooter and enemy is not hit.
+	await _free_node(enemy2)
+	await _free_node(enemy3)
+	enemy1.position = Vector3(0.0, 0.5, -6.0)
+	enemy1.get_node("HealthComponent").setup(100)
 	var friendly := PLAYER_SCENE.instantiate() as Player3D
 	friendly.name = "TestFriendly"
 	friendly.set_multiplayer_authority(999)
@@ -537,23 +1248,23 @@ func _test_level_integration() -> void:
 	var friendly_hp: int = friendly.health.current_health
 	end_pos = level._apply_hitscan(player, ray_origin, ray_dir, 50.0, 2, 0)
 	_check(friendly.health.current_health == friendly_hp, "hitscan does not damage a friendly player")
-	_check(_health_of(slime1) == 98, "hitscan passes through the friendly and hits the enemy")
+	_check(_health_of(enemy1) == 98, "hitscan passes through the friendly and hits the enemy")
 	_check(end_pos.z < -5.0, "hitscan ray ignored the friendly player")
 	await _free_node(friendly)
 
 	# Range per weapon and spread.
-	slime1.position = Vector3(0.0, 0.5, -30.0)
-	slime1.get_node("HealthComponent").setup(100)
+	enemy1.position = Vector3(0.0, 0.5, -30.0)
+	enemy1.get_node("HealthComponent").setup(100)
 	await _wait_physics_frame()
 	end_pos = level._apply_hitscan(player, ray_origin, ray_dir, PISTOL_STATS.range, 1, 0)
-	_check(_health_of(slime1) == 99, "pistol range reaches a target at 30 m")
-	slime1.get_node("HealthComponent").setup(100)
+	_check(_health_of(enemy1) == 99, "pistol range reaches a target at 30 m")
+	enemy1.get_node("HealthComponent").setup(100)
 	end_pos = level._apply_hitscan(player, ray_origin, ray_dir, SHOTGUN_STATS.range, 1, 0)
-	_check(_health_of(slime1) == 100, "shotgun range stops before a target at 30 m")
+	_check(_health_of(enemy1) == 100, "shotgun range stops before a target at 30 m")
 	_check(absf(end_pos.z - (-SHOTGUN_STATS.range)) < 0.01, "shotgun ray ends at its max range")
-	slime1.get_node("HealthComponent").setup(100)
+	enemy1.get_node("HealthComponent").setup(100)
 	end_pos = level._apply_hitscan(player, ray_origin, ray_dir, MACHINE_GUN_STATS.range, 1, 0)
-	_check(_health_of(slime1) == 99, "machine gun range reaches a target at 30 m")
+	_check(_health_of(enemy1) == 99, "machine gun range reaches a target at 30 m")
 
 	var spread_base := Vector3(0.0, 0.0, -1.0)
 	var distinct_dirs := {}
@@ -568,8 +1279,8 @@ func _test_level_integration() -> void:
 	_check(level._spread_direction(spread_base, 0.0) == spread_base, "zero spread keeps the exact direction")
 
 	# Shotgun pellets through the real request path.
-	slime1.position = Vector3(0.0, 0.5, -3.0)
-	slime1.get_node("HealthComponent").setup(100)
+	enemy1.position = Vector3(0.0, 0.5, -3.0)
+	enemy1.get_node("HealthComponent").setup(100)
 	player.position = Vector3(0.0, 0.6, 0.0)
 	player.rotation = Vector3.ZERO
 	level._process_weapon_switch(1, 1)
@@ -581,14 +1292,21 @@ func _test_level_integration() -> void:
 	effect_log["count"] = -1
 	level.submit_fire_request(1, Vector3(0.0, 0.0, -1.0))
 	_check(shotgun.current_ammo == SHOTGUN_STATS.magazine_size - 1, "shotgun request consumes one shell")
-	_check(_health_of(slime1) == 100 - SHOTGUN_STATS.pellet_count * SHOTGUN_STATS.damage,
-		"shotgun pellets each apply their damage once")
-	_check(effect_log["count"] == SHOTGUN_STATS.pellet_count, "shotgun spawns one tracer per pellet")
-	_check(level.get_tree().get_nodes_in_group(&"shot_tracer").size() >= SHOTGUN_STATS.pellet_count,
-		"shotgun pellet tracers exist in the scene")
+	_check(_health_of(enemy1) == 100, "shotgun pellets do not damage before projectile impact")
+	_check(
+		effect_log["count"] == SHOTGUN_STATS.pellet_count,
+		"shotgun spawns one projectile per pellet"
+	)
+	var shotgun_projectiles := level.get_tree().get_nodes_in_group(&"paper_projectile")
+	_check(
+		shotgun_projectiles.size() >= SHOTGUN_STATS.pellet_count,
+		"shotgun projectiles are visible in flight"
+	)
+	for projectile in shotgun_projectiles:
+		projectile.queue_free()
 
 	# --- Authority validation (server-side seam) ---
-	slime1.position = Vector3(0.0, 0.5, 100.0)
+	enemy1.position = Vector3(0.0, 0.5, 100.0)
 	await _wait_physics_frame()
 	_reset_player_for_validation(player, level, max_hp, 0)
 	pistol = player.get_weapon(0)
@@ -731,12 +1449,79 @@ func _test_level_integration() -> void:
 		_check(not level.spectator_camera.current, "respawn deactivates the spectator camera")
 
 	# Restore the level state before leaving.
-	slime1.position = orig_slime_pos
-	slime1.get_node("HealthComponent").setup(orig_slime_health)
+	enemy1.position = orig_enemy_pos
+	enemy1.get_node("HealthComponent").setup(orig_enemy_health)
 	GameManager.current_state = GameManager.GameState.BOOT
 	get_tree().paused = false
 	level.queue_free()
 	await get_tree().process_frame
+
+
+func _test_player_projectile_impact() -> void:
+	_begin("player projectile impact")
+	GameManager.session = GameSession.new()
+	GameManager.session.reset(&"demo_3d", 100, [0.0, 0.6, 0.0])
+	GameManager.current_state = GameManager.GameState.PLAYING
+	var level := LEVEL_SCENE.instantiate() as DemoLevel3D
+	level.auto_start_waves = false
+	get_tree().root.add_child(level)
+	get_tree().current_scene = level
+	var player_ready: bool = await _wait_until(
+		func() -> bool: return level._local_player != null,
+		1.5
+	)
+	_check(player_ready, "projectile test spawns the local player")
+	if not player_ready:
+		level.queue_free()
+		return
+
+	var player := level._local_player
+	var target := level.enemy
+	player.position = Vector3(0.0, 0.6, 0.0)
+	player.rotation = Vector3.ZERO
+	target.position = Vector3(0.0, 0.5, -3.0)
+	target.configure_health(100)
+	var initial_health: int = target.get_node("HealthComponent").current_health
+	await _wait_physics_frame()
+	var existing_projectiles := get_tree().get_nodes_in_group(&"paper_projectile").size()
+	var projectile_direction := (
+		target.global_position - player.camera.global_position
+	).normalized()
+	level.submit_fire_request(0, projectile_direction)
+
+	_check(
+		player.get_weapon(0).current_ammo == PISTOL_STATS.magazine_size - 1,
+		"projectile test fires a pistol round"
+	)
+	_check(
+		target.get_node("HealthComponent").current_health == initial_health,
+		"pistol shot deals no damage before its projectile reaches the target"
+	)
+	var projectile_seen: bool = await _wait_until(
+		func() -> bool:
+			return (
+				get_tree().get_nodes_in_group(&"paper_projectile").size()
+				> existing_projectiles
+			),
+		0.5
+	)
+	_check(projectile_seen, "pistol fires a visible cardboard projectile")
+	if projectile_seen:
+		var projectiles := get_tree().get_nodes_in_group(&"paper_projectile")
+		var fired_projectile := projectiles.back() as PaperProjectile3D
+		_check(
+			fired_projectile.appearance == PaperProjectile3D.Appearance.CARDBOARD_DART,
+			"pistol projectile uses the folded-cardboard dart style"
+		)
+	var target_hit: bool = await _wait_until(
+		func() -> bool:
+			return target.get_node("HealthComponent").current_health < initial_health,
+		1.5
+	)
+	_check(target_hit, "pistol projectile applies damage on impact")
+	level.queue_free()
+	await get_tree().process_frame
+	get_tree().current_scene = self
 
 
 func _send_action(player: Player3D, action: StringName) -> void:
